@@ -85,7 +85,8 @@ namespace bigBang
 {
    /*
     * Start a new universe.
-    * All particles start inside the window, but are free to leave it (and to return).
+    * All particles start inside the window.  They are free to leave it (and to return), unless
+    * wrapEdges is true.
     */
    void universe::init(void)
    {
@@ -140,8 +141,10 @@ namespace bigBang
 
       for (i = 0; i < nParticles; ++i)
       {
-         pVectorOld[i].pos -= meanPos;
          pVectorOld[i].vel -= meanVel;
+
+         // If the edges are joined no position is special, so there is no centre of mass.
+         if (!wrapEdges) pVectorOld[i].pos -= meanPos;
       }
 /*
       // Override with test values.
@@ -161,8 +164,20 @@ namespace bigBang
     */
    void universe::setShape(double aspectRatio)
    {
+      const rec2vector oldHalfWorldDim = halfWorldDim;
+
       halfWorldDim.x = sqrt(worldArea * aspectRatio) / 2.0;
       halfWorldDim.y = sqrt(worldArea / aspectRatio) / 2.0;
+
+      if (!wrapEdges) return;
+
+      // The edges have moved, so spread the particles over the new shape.
+      // (There are no particles the first time that this function is called.)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
+      {
+         pVectorOld[i].pos.x *= halfWorldDim.x / oldHalfWorldDim.x;
+         pVectorOld[i].pos.y *= halfWorldDim.y / oldHalfWorldDim.y;
+      }
    }
 
    /*
@@ -175,7 +190,35 @@ namespace bigBang
 
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         drawBall(pVectorOld[i], radius, brightness());
+         drawParticle(pVectorOld[i], radius);
+      }
+   }
+
+   /*
+    * If the edges are joined, a particle crossing an edge must also be drawn at the opposite edge
+    * (and one in a corner must be drawn at all four corners).
+    */
+   void universe::drawParticle(const particle &p, double radius)
+   {
+      const int nCopies = (wrapEdges)? 1: 0; // Number of copies to consider in each direction.
+
+      for (int x = -nCopies; x <= nCopies; ++x)
+      {
+         for (int y = -nCopies; y <= nCopies; ++y)
+         {
+            particle copy = p;
+            copy.pos.x += x * 2.0 * halfWorldDim.x;
+            copy.pos.y += y * 2.0 * halfWorldDim.y;
+
+            if
+            (
+               fabs(copy.pos.x) < halfWorldDim.x + radius &&
+               fabs(copy.pos.y) < halfWorldDim.y + radius
+            )
+            {
+               drawBall(copy, radius, brightness());
+            }
+         }
       }
    }
 
@@ -191,6 +234,11 @@ namespace bigBang
       {
          moveParticles(timeStep / nSubSteps);
          resolveCollisions();
+
+         if (wrapEdges)
+         {
+            for (unsigned int j = 0; j < nParticles; ++j) wrap(pVectorNew[j].pos);
+         }
 
          // The new state of the universe is now legal so we can swap the new and old arrays.
          pVectorOld.swap(pVectorNew);
@@ -262,7 +310,9 @@ namespace bigBang
       {
          for (unsigned int j = 0; j < nParticles; ++j)
          {
-            if (!found[j] && distance(pVectorOld[clump[i]].pos, pVectorOld[j].pos) < maxDistance)
+            const double d = magnitude(displacement(pVectorOld[clump[i]], pVectorOld[j]));
+
+            if (!found[j] && d < maxDistance)
             {
                found[j] = true;
                clump.push_back(j);
@@ -350,7 +400,7 @@ namespace bigBang
          {
             for (unsigned int j = i + 1; j < nParticles; ++j)
             {
-               const rec2vector diff = pVectorOld[j].pos - pVectorOld[i].pos;
+               const rec2vector diff = displacement(pVectorOld[i], pVectorOld[j]);
                const double     d    = magnitude(diff),
                                 gap  = std::max(0.0, d - 2.0 * particleRadius);
 
@@ -410,11 +460,12 @@ namespace bigBang
     */
    void universe::collideParticles(particle &p1, particle &p2)
    {
-      const double d = distance(p1.pos, p2.pos);
+      const rec2vector diff = displacement(p1, p2);
+      const double     d    = magnitude(diff);
 
       // Create unit vectors in direction p1->p2 and p2->p1.
       // (If the particles are at the same position any direction will do.)
-      rec2vector p1p2 = (d > 0.0)? (p2.pos - p1.pos) / d: rec2vector(1.0, 0.0);
+      rec2vector p1p2 = (d > 0.0)? diff / d: rec2vector(1.0, 0.0);
       rec2vector p2p1 = -p1p2;
 
       // Move each particle half of the overlap distance.

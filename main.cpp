@@ -59,7 +59,8 @@ namespace
          loadSetting(GRAVITY) * 100.0 / loadSetting(N_PARTICLES),
          (int)loadSetting(N_PARTICLES),
          loadSetting(PARTICLE_RADIUS),
-         loadSetting(REBOUND_COEFF)
+         loadSetting(REBOUND_COEFF),
+         loadSetting(WRAP_EDGES) != 0.0
       )
       {}
 
