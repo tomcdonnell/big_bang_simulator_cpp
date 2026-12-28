@@ -43,13 +43,13 @@ namespace
 
    const settingInfo infos[N_SETTINGS] =
    {
-      {"Particles"     , 10, 500, 1.0 , "%.0f"  },
-      {"ParticleRadius",  2,  20, 1.0 , "%.0f"  },
-      {"Gravity"       ,  1,  40, 0.5 , "%.1f"  },
-      {"ReboundCoeff"  , 50, 100, 0.01, "%.2f"  },
-      {"SpeedPercent"  ,  5,  40, 5.0 , "%.0f%%"},
-      {"WrapEdges"     ,  0,   1, 1.0 , NULL    },
-      {"WrapGravity"   ,  0,   1, 1.0 , NULL    }
+      {"Particles"     ,  2, 1000, 1.0 , "%.0f"  },
+      {"ParticleRadius",  2,   20, 1.0 , "%.0f"  },
+      {"Gravity"       ,  1,   40, 0.5 , "%.1f"  },
+      {"ReboundCoeff"  ,  0,  100, 0.01, "%.2f"  },
+      {"SpeedPercent"  ,  5,   40, 5.0 , "%.0f%%"},
+      {"WrapEdges"     ,  0,    1, 1.0 , NULL    },
+      {"WrapGravity"   ,  0,    1, 1.0 , NULL    }
    };
 
    double defaultValue(int id);
