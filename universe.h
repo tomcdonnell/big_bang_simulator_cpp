@@ -58,7 +58,7 @@ namespace bigBang
          const double _G                 =  5.0  ,
          const int    _nParticles        = 100   ,
          const double _particleRadius    =  4.0  ,
-         const double _reboundCoeff      =  0.5  ,
+         const double _reboundCoeff      =  0.0  ,
          const bool   _wrapEdges         = false ,
          const bool   _wrapGravity       = false ,
          const double _particleMass      =  1.0  ,
@@ -130,9 +130,9 @@ namespace bigBang
       particleRadius,    // (m) (see worldArea in "universe.cpp")
       particleMass  ,    // (kg)
       maxInitialV   ,    // (m/s)
-      reboundCoeff  ,    // Fraction of approach speed given to each particle in a collision.
-                         //   (1.0 = perfectly elastic, 0.5 = no rebound).  Must not be less than
-                         //   0.5, or particles would continue to approach after colliding.
+      reboundCoeff  ,    // Speed at which particles separate after a collision, as a fraction of
+                         //   the speed at which they approached (1.0 = perfectly elastic,
+                         //   0.0 = no rebound).
       restingSpeed;      // (m/s) Particles colliding slower than this do not rebound.
 
       const bool wrapEdges; // If true, opposite edges of the window are joined, so that a particle

@@ -35,6 +35,8 @@ namespace
    maxLifeTime       = 7200, // Time after which to start again even if not settled.
    clumpTestInterval =   30; // Time between tests for having become one clump.
 
+   const int maxPlacementAttempts = 500; // For each particle, when creating a universe.
+
    const int
    maxThreads             =   4, // Using more than this gives no further improvement in speed.
    minParticlesForThreads = 200; // With fewer than this, starting the threads is not worthwhile.
@@ -109,7 +111,8 @@ namespace bigBang
       {
          placed = false;
 
-         while (!placed)
+         // If there is little room left, allow overlaps.  They soon disappear.
+         for (int attempt = 0; attempt < maxPlacementAttempts && !placed; ++attempt)
          {
             // Initialise particle positions to random within the window (the origin is its centre).
             pVectorOld[i].pos.x = random(-1.0, 1.0) * (halfWorldDim.x - particleRadius);
@@ -118,7 +121,7 @@ namespace bigBang
             placed = true;
 
             // Detect collisions in initial placement.
-            for (j = 0; j < i; ++j)
+            for (j = 0; j < i && placed; ++j)
             {
                if (detectParticleOverlap(pVectorOld[i], pVectorOld[j]))
                {
@@ -690,10 +693,12 @@ namespace bigBang
          return; // Already moving apart.
       }
 
-      // Slow impacts do not rebound (a coefficient of 0.5 leaves zero relative velocity in the
-      // direction of impact).  This allows particles held together by gravity to come to rest
+      // Slow impacts do not rebound.  This allows particles held together by gravity to come to rest
       // against each other, instead of undergoing endless tiny collisions.
-      const double reboundVMag = impactVMag * ((impactVMag < restingSpeed)? 0.5: reboundCoeff);
+      const double coeff = (impactVMag < restingSpeed)? 0.0: reboundCoeff;
+
+      // Each particle provides half of the change in relative velocity.
+      const double reboundVMag = impactVMag * (1.0 + coeff) / 2.0;
 
       // Update p1 and p2 velocities.
       p1.vel += reboundVMag * p2p1;
