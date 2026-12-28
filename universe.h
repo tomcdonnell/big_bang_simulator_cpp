@@ -13,6 +13,7 @@
 
 #include "lib_tom_cpp/vector.h"
 
+#include <algorithm>
 #include <fstream>
 #include <vector>
 
@@ -46,7 +47,7 @@ namespace bigBang
          const double _particleMass      =  1.0  , 
          const double _maxInitialV       =  0.0  ,
          const double _reboundCoeff      =  0.9  ,
-         const double _touchingTolerance =  1.0
+         const double _restingSpeed      =  1.0
       )
       :
       nParticles(_nParticles)        ,
@@ -55,7 +56,7 @@ namespace bigBang
       particleMass(_particleMass)    ,
       maxInitialV(_maxInitialV)      ,
       reboundCoeff(_reboundCoeff)    ,
-      touchingTolerance(_touchingTolerance)
+      restingSpeed(_restingSpeed)
       {}
 
       void init(void);
@@ -66,17 +67,14 @@ namespace bigBang
 
       inline pol2vector             gravForce(const particle &, const particle &);
       inline bool       detectParticleOverlap(const particle &, const particle &);
-      inline bool        particlesAreTouching(const particle &, const particle &);
 
-      inline void moveParticles(const double &timeStep);
-      inline void     backTrack(const double &timeStep);
+      void moveParticles(const double &timeStep);
 
       inline void bounceParticles(void);
       inline void   wrapParticles(void);
 
-      double findTimeSince1stCollision(int &p1No, int &p2No);
-      double findTimeSinceCollision(const int &p1No, const int &p2No);
-
+      void supportTouchingParticles(const double &timeStep);
+      void resolveCollisions(void);
       void collideParticles(particle &, particle &);
 
       const unsigned int nParticles;
@@ -89,8 +87,9 @@ namespace bigBang
       particleRadius,    // (m) (1 pixel = 1m)
       particleMass  ,    // (kg)
       maxInitialV   ,    // (m/s)
-      reboundCoeff  ,    // ratio: (post-collision energy) / (pre-collision energy)
-      touchingTolerance; // (m) (1 pixel = 1m).
+      reboundCoeff  ,    // Fraction of approach speed given to each particle in a collision.
+                         //   (1.0 = perfectly elastic, 0.5 = no rebound).
+      restingSpeed;      // (m/s) Particles colliding slower than this do not rebound.
 
       std::vector<particle>
       pVectorOld, // Old array is always in consistent state (ie. no overlap).
@@ -115,22 +114,13 @@ namespace bigBang
    {
       pol2vector f = convToPol(p2.pos - p1.pos);
 
-      f.setR((G * 2.0 * particleMass) / pow(f.getR(), 2.0));
+      // Particles cannot be closer than touching, so limit r to prevent enormous forces should
+      // they overlap (eg. when the window is made too small to contain them all).
+      const double r = std::max(f.getR(), 2.0 * particleRadius);
+
+      f.setR((G * 2.0 * particleMass) / pow(r, 2.0));
 
       return f;
-   }
-
-   /*
-    *
-    */
-   inline void universe::backTrack(const double &timeStep)
-   {
-      assert(timeStep <= 0.0);
-
-      for (unsigned int i = 0; i < nParticles; ++i)
-      {
-         pVectorNew[i].pos = pVectorNew[i].pos + pVectorNew[i].vel * timeStep;
-      }
    }
 
    extern rec2vector mainWinDim; // defined in "main.cpp"
@@ -149,12 +139,16 @@ namespace bigBang
                       &v = pVectorNew[i].vel;
 
          // Bounce x coordinate and velocity.
-              if (p.x > mainWinDim.x - r) {p.x = 2.0 * (mainWinDim.x - r) - p.x; v.x = -v.x;}
-         else if (p.x <                r) {p.x = 2.0 *                 r  - p.x; v.x = -v.x;}
+              if (p.x > mainWinDim.x - r) {p.x = 2.0 * (mainWinDim.x - r) - p.x; v.x = -fabs(v.x);}
+         else if (p.x <                r) {p.x = 2.0 *                 r  - p.x; v.x =  fabs(v.x);}
 
          // Bounce y coordinate and velocity.
-              if (p.y > mainWinDim.y - r) {p.y = 2.0 * (mainWinDim.y - r) - p.y; v.y = -v.y;}
-         else if (p.y <                r) {p.y = 2.0 *                 r  - p.y; v.y = -v.y;}
+              if (p.y > mainWinDim.y - r) {p.y = 2.0 * (mainWinDim.y - r) - p.y; v.y = -fabs(v.y);}
+         else if (p.y <                r) {p.y = 2.0 *                 r  - p.y; v.y =  fabs(v.y);}
+
+         // Particles may be far outside the boundaries if the window has been made smaller.
+         p.x = std::max(r, std::min(p.x, mainWinDim.x - r));
+         p.y = std::max(r, std::min(p.y, mainWinDim.y - r));
       }
    }
 
@@ -186,23 +180,6 @@ namespace bigBang
    inline bool universe::detectParticleOverlap(const particle &p1, const particle &p2)
    {   
       const double &r = particleRadius;
-
-      return
-      (
-         p1.pos.x + r > p2.pos.x - r &&
-         p1.pos.x - r < p2.pos.x + r &&
-         p1.pos.y + r > p2.pos.y - r &&
-         p1.pos.y - r < p2.pos.y + r &&
-         distance(p1.pos, p2.pos) < 2.0 * particleRadius
-      );
-   }
-
-   /*
-    * If the distance between p1 & p2 is less than the touching tolerance, return true else false.
-    */
-   inline bool universe::particlesAreTouching(const particle &p1, const particle &p2)
-   {   
-      const double &r = particleRadius + touchingTolerance;
 
       return
       (
