@@ -10,20 +10,73 @@
 
 #include "universe.h"
 
-#include <GL/glut.h>
+#include <windows.h>
+
+#include <GL/gl.h>
 
 #include <iostream>
 
 #include <assert.h>
-#include <time.h>
 
-// Global Variable Definitions /////////////////////////////////////////////////////////////////////
+// File Scope Constants and Functions //////////////////////////////////////////////////////////////
 
-namespace bigBang
+namespace
 {
-   extern rec2vector
-   mainWinDim,     // Defined in main.cpp.
-   halfMainWinDim; // Defined in main.cpp.
+   using namespace bigBang;
+
+   const double worldArea = 1920.0 * 1080.0; // (m^2) Area of the visible part of the universe.
+
+   // All durations are in calls to simulate() (approx. 60 per second).
+   const int
+   fadeInDuration    =   60, // Time taken for a new universe to appear.
+   fadeOutDuration   =  120, // Time taken for an old universe to disappear.
+   settledDuration   =  300, // Time for which to show a universe after it has become one clump.
+   maxLifeTime       = 7200, // Time after which to start again even if not settled.
+   clumpTestInterval =   30; // Time between tests for having become one clump.
+
+   /*
+    * Set the colour of the particle to a random hue.
+    */
+   void setRandomColour(particle &p)
+   {
+      const double hue = random(0.0, 2.0 * M_PI);
+
+      // The three components are one third of a cycle apart.
+      p.red   = 0.6 + 0.4 * cos(hue                   );
+      p.green = 0.6 + 0.4 * cos(hue - 2.0 * M_PI / 3.0);
+      p.blue  = 0.6 + 0.4 * cos(hue + 2.0 * M_PI / 3.0);
+   }
+
+   /*
+    * Draw a filled circle, shaded from a highlight at upper left to a dark edge at lower right so
+    * that it looks like a ball.
+    */
+   void drawBall(const particle &p, double radius, double brightness)
+   {
+      const int    nSides    = 32;
+      const double highlight = 0.35; // Distance from centre as a fraction of radius.
+
+      glBegin(GL_TRIANGLE_FAN);
+
+      glColor3f
+      (
+         brightness * (0.5 + 0.5 * p.red  ),
+         brightness * (0.5 + 0.5 * p.green),
+         brightness * (0.5 + 0.5 * p.blue )
+      );
+      glVertex2f(p.pos.x - highlight * radius, p.pos.y + highlight * radius);
+
+      for (int i = 0; i <= nSides; ++i)
+      {
+         const double angle = 2.0 * M_PI * i / nSides,
+                      shade = brightness * (0.4 + 0.25 * cos(angle - 0.75 * M_PI));
+
+         glColor3f(shade * p.red, shade * p.green, shade * p.blue);
+         glVertex2f(p.pos.x + radius * cos(angle), p.pos.y + radius * sin(angle));
+      }
+
+      glEnd();
+   }
 }
 
 // Class Universe Member Function Definitions //////////////////////////////////////////////////////
@@ -31,14 +84,17 @@ namespace bigBang
 namespace bigBang
 {
    /*
-    *
+    * Start a new universe.
+    * All particles start inside the window, but are free to leave it (and to return).
     */
    void universe::init(void)
    {
       unsigned int i, j;
       bool placed;
 
-//      srand((unsigned)time(NULL));
+      nSteps        = 0;
+      nSettledSteps = 0;
+      nFadeOutSteps = 0;
 
       pVectorOld.resize(nParticles);
       pVectorNew.resize(nParticles);
@@ -49,9 +105,9 @@ namespace bigBang
 
          while (!placed)
          {
-            // Initialise particle positions to random within range [partRadius, max - partRadius].
-            pVectorOld[i].pos.x = random(particleRadius, mainWinDim.x - particleRadius);
-            pVectorOld[i].pos.y = random(particleRadius, mainWinDim.y - particleRadius);
+            // Initialise particle positions to random within the window (the origin is its centre).
+            pVectorOld[i].pos.x = random(-1.0, 1.0) * (halfWorldDim.x - particleRadius);
+            pVectorOld[i].pos.y = random(-1.0, 1.0) * (halfWorldDim.y - particleRadius);
 
             placed = true;
 
@@ -68,35 +124,58 @@ namespace bigBang
          // Initialise particle velocities to random within range [maxInitialV, -maxInitialV].
          pVectorOld[i].vel.x = random(-maxInitialV, maxInitialV);
          pVectorOld[i].vel.y = random(-maxInitialV, maxInitialV);
+
+         setRandomColour(pVectorOld[i]);
+      }
+
+      // Make the centre of mass stationary and at the centre of the window.  Otherwise the
+      // particles would gradually drift out of view together, as there are no walls to stop them.
+      rec2vector meanPos(0.0, 0.0), meanVel(0.0, 0.0);
+
+      for (i = 0; i < nParticles; ++i)
+      {
+         meanPos += pVectorOld[i].pos / nParticles;
+         meanVel += pVectorOld[i].vel / nParticles;
+      }
+
+      for (i = 0; i < nParticles; ++i)
+      {
+         pVectorOld[i].pos -= meanPos;
+         pVectorOld[i].vel -= meanVel;
       }
 /*
       // Override with test values.
-      pVectorOld[0].pos = rec2vector(halfMainWinDim.x + 50.0,            100.0);
-      pVectorOld[0].vel = rec2vector(                    0.0,              4.0);
-      pVectorOld[1].pos = rec2vector(halfMainWinDim.x       , halfMainWinDim.y);
-      pVectorOld[1].vel = rec2vector(                    0.0,             -2.0);
+      pVectorOld[0].pos = rec2vector(50.0, -440.0);
+      pVectorOld[0].vel = rec2vector( 0.0,    4.0);
+      pVectorOld[1].pos = rec2vector( 0.0,    0.0);
+      pVectorOld[1].vel = rec2vector( 0.0,   -2.0);
 */
       // Both arrays must be valid, since draw() may be called before the first simulate().
       pVectorNew = pVectorOld;
+   }
 
-      glutPostRedisplay();
+   /*
+    * Give the visible part of the universe the same shape as the window (aspectRatio = width /
+    * height), so that particles are always drawn round.
+    * Its area is constant, so the particles fit no matter how small the window is.
+    */
+   void universe::setShape(double aspectRatio)
+   {
+      halfWorldDim.x = sqrt(worldArea * aspectRatio) / 2.0;
+      halfWorldDim.y = sqrt(worldArea / aspectRatio) / 2.0;
    }
 
    /*
     * Draw universe in new position.
+    * Particles smaller than minRadius are drawn at that size, so that they can always be seen.
     */
-   void universe::draw(void)
+   void universe::draw(double minRadius)
    {
-      glColor3f(1.0, 1.0, 1.0);
+      const double radius = std::max(particleRadius, minRadius);
 
-      glMatrixMode(GL_MODELVIEW);
-
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         glPushMatrix();
-         glTranslatef(pVectorOld[i].pos.x, pVectorOld[i].pos.y, 0.0);
-         glutWireSphere(particleRadius, 20, 10);
-         glPopMatrix();
+         drawBall(pVectorOld[i], radius, brightness());
       }
    }
 
@@ -105,12 +184,109 @@ namespace bigBang
     */
    void universe::simulate(double timeStep)
    {
-      moveParticles(timeStep);
-      bounceParticles();
-      resolveCollisions();
+      // Large steps would be inaccurate, so divide them into steps no larger than 1.0.
+      const int nSubSteps = std::max(1, (int)ceil(timeStep));
 
-      // The new state of the universe is now legal so we can swap the new and old particle arrays.
-      pVectorOld.swap(pVectorNew);
+      for (int i = 0; i < nSubSteps; ++i)
+      {
+         moveParticles(timeStep / nSubSteps);
+         resolveCollisions();
+
+         // The new state of the universe is now legal so we can swap the new and old arrays.
+         pVectorOld.swap(pVectorNew);
+      }
+
+      updateLifeCycle();
+   }
+
+   /*
+    * Once all the visible particles have settled into one clump, or the universe has become too old,
+    * fade out and then start a new universe.
+    */
+   void universe::updateLifeCycle(void)
+   {
+      ++nSteps;
+
+      if (nFadeOutSteps > 0)
+      {
+         if (++nFadeOutSteps > fadeOutDuration) init();
+
+         return;
+      }
+
+      if (nSteps % clumpTestInterval == 0)
+      {
+         nSettledSteps = (allVisibleInOneClump())? nSettledSteps + clumpTestInterval: 0;
+      }
+
+      if (nSettledSteps >= settledDuration || nSteps >= maxLifeTime) nFadeOutSteps = 1;
+   }
+
+   /*
+    * Return true if any part of the particle is inside the window.
+    */
+   bool universe::isVisible(const particle &p)
+   {
+      return
+      (
+         fabs(p.pos.x) < halfWorldDim.x + particleRadius &&
+         fabs(p.pos.y) < halfWorldDim.y + particleRadius
+      );
+   }
+
+   /*
+    * Return true if every visible particle is connected to every other by a chain of particles that
+    * are touching (or very nearly so).  Particles outside the window are not required to be in the
+    * clump, since some may have escaped its gravity and will never return.
+    */
+   bool universe::allVisibleInOneClump(void)
+   {
+      const double maxDistance = 2.2 * particleRadius;
+
+      std::vector<bool>         found(nParticles, false);
+      std::vector<unsigned int> clump;
+
+      // Start with the first visible particle.
+      for (unsigned int i = 0; i < nParticles && clump.empty(); ++i)
+      {
+         if (isVisible(pVectorOld[i]))
+         {
+            found[i] = true;
+            clump.push_back(i);
+         }
+      }
+
+      // Repeatedly add the neighbours of the particles found so far.
+
+      for (unsigned int i = 0; i < clump.size(); ++i)
+      {
+         for (unsigned int j = 0; j < nParticles; ++j)
+         {
+            if (!found[j] && distance(pVectorOld[clump[i]].pos, pVectorOld[j].pos) < maxDistance)
+            {
+               found[j] = true;
+               clump.push_back(j);
+            }
+         }
+      }
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         if (!found[i] && isVisible(pVectorOld[i])) return false;
+      }
+
+      return true;
+   }
+
+   /*
+    * Return the brightness at which to draw the universe (range [0.0, 1.0]).
+    */
+   double universe::brightness(void)
+   {
+      const double fadeIn  = (double)nSteps / fadeInDuration,
+                   fadeOut = 1.0 - (double)nFadeOutSteps / fadeOutDuration;
+
+      return std::max(0.0, std::min(1.0, std::min(fadeIn, fadeOut)));
    }
 
    /*
@@ -201,8 +377,8 @@ namespace bigBang
 
    /*
     * Resolve all overlaps between particles in the NEW array.
-    * Separating one pair may push a particle into another (or into a wall), so several passes are
-    * made.  Any small overlap remaining after the last pass is dealt with in the next time step.
+    * Separating one pair may push a particle into another, so several passes are made.
+    * Any small overlap remaining after the last pass is dealt with in the next time step.
     */
    void universe::resolveCollisions(void)
    {
@@ -225,8 +401,6 @@ namespace bigBang
          }
 
          if (!overlapFound) break;
-
-         bounceParticles();
       }
    }
 

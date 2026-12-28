@@ -1,1 +1,3 @@
 *.exe
+*.scr
+settings_rc.o
