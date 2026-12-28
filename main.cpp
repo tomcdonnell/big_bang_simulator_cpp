@@ -61,7 +61,7 @@ int main(int argc, char *argv[])
    // Initialise glut.
    glutInit(&argc, argv);
    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_MULTISAMPLE);
-   
+
    // Create main window.
    glutInitWindowSize(mainWinDim.x, mainWinDim.y);
    glutInitWindowPosition(0, 0);
@@ -131,7 +131,7 @@ namespace
       glutTimerFunc(msPerFrame, timer, 0);
 
       U.simulate(1.0);
-     
+
       glutPostRedisplay();
    }
 

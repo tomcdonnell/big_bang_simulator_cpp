@@ -45,7 +45,7 @@ namespace bigBang
          const double _G                 =  5.0  ,
          const int    _nParticles        = 100   ,
          const double _particleRadius    = 18.0  ,
-         const double _particleMass      =  1.0  , 
+         const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
          const double _reboundCoeff      =  0.9  ,
          const double _restingSpeed      =  1.0
@@ -138,7 +138,7 @@ namespace bigBang
     * Detect overlap between particles p1 & p2.
     */
    inline bool universe::detectParticleOverlap(const particle &p1, const particle &p2)
-   {   
+   {
       const double &r = particleRadius;
 
       return
