@@ -369,25 +369,27 @@ namespace bigBang
    {
       assert(timeStep >= 0.0);
 
+      std::vector<rec2vector> forces(nParticles, rec2vector(0.0, 0.0));
+
+      // Sum forces between each pair of particles.
       for (unsigned int i = 0; i < nParticles; ++i)
       {
-         rec2vector acc = rec2vector(0, 0);
-
-         // Sum accelerations of particle i due to particles j.
-         for (unsigned int j = 0; j < pVectorOld.size(); ++j)
+         for (unsigned int j = i + 1; j < nParticles; ++j)
          {
-            if (i == j)
-            {
-               continue;
-            }
+            const rec2vector f = gravForce(displacement(pVectorOld[i], pVectorOld[j]));
 
-            acc += convToRec(gravForce(pVectorOld[i], pVectorOld[j]) / particleMass);
+            forces[i] += f;
+            forces[j] -= f;
          }
-
-         // Set new velocity of particle i.
-         pVectorNew[i].vel = pVectorOld[i].vel + acc * timeStep;
       }
 
+      // Set new velocities.
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / particleMass) * timeStep;
+      }
+
+      findClosePairs(pVectorOld);
       supportTouchingParticles(timeStep);
 
       // Set new positions.
@@ -395,6 +397,44 @@ namespace bigBang
       {
          pVectorNew[i].pos = pVectorOld[i].pos + pVectorNew[i].vel * timeStep;
       }
+   }
+
+   /*
+    * Find all the pairs of particles that might touch before any particle has moved far.
+    */
+   void universe::findClosePairs(const std::vector<particle> &particles)
+   {
+      // Two particles can each move by one radius (see hasMovedFar()) before touching.
+      // The addition of restingSpeed allows for the gap in supportTouchingParticles().
+      const double maxDistance        = 4.0 * particleRadius + restingSpeed,
+                   maxDistanceSquared = maxDistance * maxDistance;
+
+      closePairs.clear();
+      closePairsPos.resize(nParticles);
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         closePairsPos[i] = particles[i].pos;
+
+         for (unsigned int j = i + 1; j < nParticles; ++j)
+         {
+            const rec2vector d = displacement(particles[i], particles[j]);
+
+            if (d.x * d.x + d.y * d.y < maxDistanceSquared)
+            {
+               closePairs.push_back(std::make_pair(i, j));
+            }
+         }
+      }
+   }
+
+   /*
+    * Return true if particle i in the NEW array has moved so far since findClosePairs() was called
+    * that it might touch a particle with which it is not paired.
+    */
+   bool universe::hasMovedFar(unsigned int i)
+   {
+      return magnitude(pVectorNew[i].pos - closePairsPos[i]) > particleRadius;
    }
 
    /*
@@ -415,28 +455,27 @@ namespace bigBang
       {
          bool velocityChanged = false;
 
-         for (unsigned int i = 0; i < nParticles; ++i)
+         for (unsigned int k = 0; k < closePairs.size(); ++k)
          {
-            for (unsigned int j = i + 1; j < nParticles; ++j)
+            const unsigned int i    = closePairs[k].first,
+                               j    = closePairs[k].second;
+            const rec2vector   diff = displacement(pVectorOld[i], pVectorOld[j]);
+            const double       d    = magnitude(diff),
+                               gap  = std::max(0.0, d - 2.0 * particleRadius);
+
+            if (d == 0.0 || gap > restingSpeed * timeStep) continue;
+
+            const rec2vector unit          = diff / d;
+            const double     approachSpeed =
+               vectDotProduct(pVectorNew[i].vel - pVectorNew[j].vel, unit);
+            const double     excess        = approachSpeed - gap / timeStep;
+
+            // Faster approaches are real collisions, and are left for resolveCollisions().
+            if (excess > 1e-9 && approachSpeed < restingSpeed)
             {
-               const rec2vector diff = displacement(pVectorOld[i], pVectorOld[j]);
-               const double     d    = magnitude(diff),
-                                gap  = std::max(0.0, d - 2.0 * particleRadius);
-
-               if (d == 0.0 || gap > restingSpeed * timeStep) continue;
-
-               const rec2vector unit          = diff / d;
-               const double     approachSpeed =
-                  vectDotProduct(pVectorNew[i].vel - pVectorNew[j].vel, unit);
-               const double     excess        = approachSpeed - gap / timeStep;
-
-               // Faster approaches are real collisions, and are left for resolveCollisions().
-               if (excess > 1e-9 && approachSpeed < restingSpeed)
-               {
-                  pVectorNew[i].vel -= (excess / 2.0) * unit;
-                  pVectorNew[j].vel += (excess / 2.0) * unit;
-                  velocityChanged = true;
-               }
+               pVectorNew[i].vel -= (excess / 2.0) * unit;
+               pVectorNew[j].vel += (excess / 2.0) * unit;
+               velocityChanged = true;
             }
          }
 
@@ -453,19 +492,37 @@ namespace bigBang
    {
       const int maxPasses = 20;
 
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         if (hasMovedFar(i))
+         {
+            findClosePairs(pVectorNew);
+            break;
+         }
+      }
+
       for (int pass = 0; pass < maxPasses; ++pass)
       {
          bool overlapFound = false;
 
-         for (unsigned int i = 0; i < nParticles; ++i)
+         for (unsigned int k = 0; k < closePairs.size(); ++k)
          {
-            for (unsigned int j = i + 1; j < nParticles; ++j)
+            const std::pair<unsigned int, unsigned int> pair = closePairs[k];
+            const unsigned int                          i    = pair.first,
+                                                        j    = pair.second;
+
+            if (!detectParticleOverlap(pVectorNew[i], pVectorNew[j])) continue;
+
+            collideParticles(pVectorNew[i], pVectorNew[j]);
+            overlapFound = true;
+
+            if (hasMovedFar(i) || hasMovedFar(j))
             {
-               if (detectParticleOverlap(pVectorNew[i], pVectorNew[j]))
-               {
-                  collideParticles(pVectorNew[i], pVectorNew[j]);
-                  overlapFound = true;
-               }
+               // Find the pairs again, then continue with the one following the current one.
+               // (The particles are now just touching, so the current one will be found again.)
+               findClosePairs(pVectorNew);
+               k = std::lower_bound(closePairs.begin(), closePairs.end(), pair)
+                   - closePairs.begin();
             }
          }
 
