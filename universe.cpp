@@ -13,7 +13,6 @@
 #include <GL/glut.h>
 
 #include <iostream>
-#include <algorithm>
 
 #include <assert.h>
 #include <time.h>
@@ -77,6 +76,9 @@ namespace bigBang
       pVectorOld[1].pos = rec2vector(halfMainWinDim.x       , halfMainWinDim.y);
       pVectorOld[1].vel = rec2vector(                    0.0,             -2.0);
 */
+      // Both arrays must be valid, since draw() may be called before the first simulate().
+      pVectorNew = pVectorOld;
+
       glutPostRedisplay();
    }
 
@@ -92,70 +94,23 @@ namespace bigBang
       for (unsigned int i = 0; i < nParticles; ++i)
       {
          glPushMatrix();
-         glTranslatef(pVectorNew[i].pos.x, pVectorNew[i].pos.y, 0.0);
+         glTranslatef(pVectorOld[i].pos.x, pVectorOld[i].pos.y, 0.0);
          glutWireSphere(particleRadius, 20, 10);
          glPopMatrix();
       }
    }
 
    /*
-    *
+    * Advance the universe by timeStep.
     */
    void universe::simulate(double timeStep)
    {
-      using std::cout;
-      using std::endl;
-
       moveParticles(timeStep);
       bounceParticles();
+      resolveCollisions();
 
-      // Detect and resolve particle overlap.
-      int p1No, p2No;
-      double t = findTimeSince1stCollision(p1No, p2No);
-
-      if (t > timeStep)
-      {
-         // No collisions have occurred.
-         cout << "Collision occurred before timestep began!" << endl
-              << "t        = " << t        << endl
-              << "timeStep = " << timeStep << endl;
-         exit(1);
-      }
-
-      if (t > 0.0)
-      {
-         // One or more collisions have occurred.
-
-         //cout << "Pre -backtrack distance: "
-         //     << distance(pVectorNew[p1No].pos, pVectorNew[p2No].pos)
-         //     << endl;
-
-         backTrack(-t); // Backtrack to time of 1st collision.
-
-         //cout << "Post-backtrack distance: "
-         //     << distance(pVectorNew[p1No].pos, pVectorNew[p2No].pos)
-         //     << endl;
-
-         // Calculate post-collision velocities for p1 & p2.
-         collideParticles(pVectorNew[p1No], pVectorNew[p2No]);
-         bounceParticles();
-         pVectorOld.swap(pVectorNew);
-
-         if (timeStep - t < 0.0)
-         {
-            //cout << " timeStep     = " << timeStep     << endl
-            //     << " t            = " << t            << endl
-            //     << " timeStep - t = " << timeStep - t << endl;
-         }
-
-         simulate(timeStep - t); // Simulate for remainder of timeStep.
-      }
-      else
-      {
-         // No collisions have occurred, or all have been dealt with.
-         // New state of universe is legal so we can swap new and old particle arrays.
-         pVectorOld.swap(pVectorNew);
-      }
+      // The new state of the universe is now legal so we can swap the new and old particle arrays.
+      pVectorOld.swap(pVectorNew);
    }
 
    /*
@@ -169,18 +124,9 @@ namespace bigBang
    {
       assert(timeStep >= 0.0);
 
-      if (timeStep < 0.0)
-      {
-         std::cout << "in moveParticles(), timeStep = " << timeStep << std::endl;
-         exit(1);
-      }
-
       for (unsigned int i = 0; i < nParticles; ++i)
       {
          rec2vector acc = rec2vector(0, 0);
-
-// TODO: Figure out how to add touching particles to vector.
-         std::vector<particle> particlesTouchingI;
 
          // Sum accelerations of particle i due to particles j.
          for (unsigned int j = 0; j < pVectorOld.size(); ++j)
@@ -190,159 +136,134 @@ namespace bigBang
                continue;
             }
 
-            // Particles in pVectorOld are guaranteed not to be overlapping, but they may be very
-            // close.  Remember the particles that are very close so that the component of the net
-            // gravitational force on particle I in the direction of very close particles can be
-            // made zero.  That way very frequent low speed collisions can be avoided.
-            if (particlesAreTouching(pVectorOld[i], pVectorOld[j]))
-            {
-               particlesTouchingI[] = pVectorOld[j];
-            }
-
             acc += convToRec(gravForce(pVectorOld[i], pVectorOld[j]) / particleMass);
          }
 
-         // Set new velocity & position of particle i.
+         // Set new velocity of particle i.
          pVectorNew[i].vel = pVectorOld[i].vel + acc * timeStep;
+      }
+
+      supportTouchingParticles(timeStep);
+
+      // Set new positions.
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
          pVectorNew[i].pos = pVectorOld[i].pos + pVectorNew[i].vel * timeStep;
       }
    }
 
    /*
-    * Check every pair of particles for possible collision
-    * while keeping track of: longest time since collision seen so far, and
-    *                         particle numbers involved in that collision.
-    * The collision we are left with is the one sought.
-    * Returns the time since the 1st collision, and leaves the particle numbers in p1No & p2No.
+    * For each pair of particles that are resting against each other (or very nearly so), limit the
+    * speed at which they approach each other so that they will just touch at the end of timeStep.
+    * This cancels the component of gravity that is opposed by the contact between the particles.
+    *
+    * This must be done before the particles are moved.  If resting contacts were instead left for
+    * resolveCollisions() to correct, clumps of particles would slowly gain energy and spin apart.
     */
-   double universe::findTimeSince1stCollision(int &p1No, int &p2No)
+   void universe::supportTouchingParticles(const double &timeStep)
    {
-      bool   collisionOccurred = false;
-      double longestTime       = 0.0, t;
+      if (timeStep <= 0.0) return;
 
-      for (unsigned int i = 0; i < pVectorNew.size(); ++i)
+      const int maxPasses = 20;
+
+      for (int pass = 0; pass < maxPasses; ++pass)
       {
-         for (unsigned int j = 0; j < pVectorNew.size(); ++j)
+         bool velocityChanged = false;
+
+         for (unsigned int i = 0; i < nParticles; ++i)
          {
-            if
-            (
-               i != j && detectParticleOverlap(pVectorNew[i], pVectorNew[j]) &&
-               ((t = findTimeSinceCollision(i, j)) > longestTime)
-            )
+            for (unsigned int j = i + 1; j < nParticles; ++j)
             {
-               collisionOccurred = true;
-               longestTime       =    t;
-               p1No              =    i;
-               p2No              =    j;
+               const rec2vector diff = pVectorOld[j].pos - pVectorOld[i].pos;
+               const double     d    = magnitude(diff),
+                                gap  = std::max(0.0, d - 2.0 * particleRadius);
+
+               if (d == 0.0 || gap > restingSpeed * timeStep) continue;
+
+               const rec2vector unit          = diff / d;
+               const double     approachSpeed =
+                  vectDotProduct(pVectorNew[i].vel - pVectorNew[j].vel, unit);
+               const double     excess        = approachSpeed - gap / timeStep;
+
+               // Faster approaches are real collisions, and are left for resolveCollisions().
+               if (excess > 1e-9 && approachSpeed < restingSpeed)
+               {
+                  pVectorNew[i].vel -= (excess / 2.0) * unit;
+                  pVectorNew[j].vel += (excess / 2.0) * unit;
+                  velocityChanged = true;
+               }
             }
          }
-      }
 
-      if (collisionOccurred) return longestTime;
-      else                   return        -1.0;
+         if (!velocityChanged) break;
+      }
    }
 
    /*
-    * Assuming p1 has been found to be overlapping p2, find points
-    * where p1 and p2 must have been when initial contact took place.
-    * Return the time elapsed since the collision took place.
+    * Resolve all overlaps between particles in the NEW array.
+    * Separating one pair may push a particle into another (or into a wall), so several passes are
+    * made.  Any small overlap remaining after the last pass is dealt with in the next time step.
     */
-   double universe::findTimeSinceCollision(const int &p1No, const int &p2No)
+   void universe::resolveCollisions(void)
    {
-      using std::cout;
-      using std::endl;
+      const int maxPasses = 20;
 
-      particle &p1 = pVectorNew[p1No];
-      particle &p2 = pVectorNew[p2No];
-
-      assert(distance(p1.pos, p2.pos) < 2.0 * particleRadius); // Particles should be overlapping.
-
-      double
-      dvx = p2.vel.x - p1.vel.x        ,
-      dvy = p2.vel.y - p1.vel.y        ,
-      dx  = p2.pos.x - p1.pos.x        ,
-      dy  = p2.pos.y - p1.pos.y        ,
-      a   = pow(dvx, 2) + pow(dvy, 2)  ,
-      b   = 2.0 * (dx * dvx + dy * dvy),
-      c   = pow(dx, 2) + pow(dy, 2) - pow(2.0 * particleRadius, 2);
-
-      double s1, s2;
-      solvePolynomial(a, b, c, s1, s2);
-
-      //cout << "s1, s2: " << s1 << ", " << s2 << endl;
-
-      double d1 = distance(p1.pos                , p2.pos                ),
-             d2 = distance(p1.pos + 1e-5 * p1.vel, p2.pos + 1e-5 * p2.vel);
-
-      if (d2 > d1)
+      for (int pass = 0; pass < maxPasses; ++pass)
       {
-         cout << "Particles should not be colliding."   << endl
-              << "d1: "        << d1      <<               endl
-              << "d2: "        << d2      <<               endl
-              << "d2 - d1: "   << d2 - d1 <<               endl
-              << "Solutions: " << s1      << ", " << s2 << endl;
+         bool overlapFound = false;
 
-         exit(1);
-      }
+         for (unsigned int i = 0; i < nParticles; ++i)
+         {
+            for (unsigned int j = i + 1; j < nParticles; ++j)
+            {
+               if (detectParticleOverlap(pVectorNew[i], pVectorNew[j]))
+               {
+                  collideParticles(pVectorNew[i], pVectorNew[j]);
+                  overlapFound = true;
+               }
+            }
+         }
 
-           if (s1 < 0.0 && s2 > 0.0) return -s1;
-      else if (s2 < 0.0 && s1 > 0.0) return -s2;
-      else
-      {
-         cout << "Solutions: " << s1 << ", " << s2 << endl;
-         error("Unexpected result in findInitContactPosition().");
-         return 0.0;
+         if (!overlapFound) break;
+
+         bounceParticles();
       }
    }
 
    /*
-    * Assuming p1 & p2 are have just collided,
-    * (p1 & p2 are touching, and their according to their velocities, are moving towards each other)
-    * update the velocities of p1 & p2 to their post-collision values
-    * (they will then be moving away from each other).
+    * Given that p1 & p2 are overlapping, move them apart until they are just touching, and if they
+    * are moving towards each other, update their velocities to their post-collision values.
     */
    void universe::collideParticles(particle &p1, particle &p2)
    {
-      using std::cout;
-      using std::endl;
+      const double d = distance(p1.pos, p2.pos);
 
-      assert(1.99 * particleRadius < distance(p1.pos, p2.pos) &&
-                                     distance(p1.pos, p2.pos) < 2.01 * particleRadius);
-
-      double
-      PreSumVx = p1.vel.x + p2.vel.x,
-      PreSumVy = p1.vel.y + p2.vel.y;
-
-      // Create a unit vectors in direction p1->p2 and p2->p1.
-      rec2vector p1p2 = p2.pos - p1.pos; p1p2 /= (2.0 * particleRadius);
+      // Create unit vectors in direction p1->p2 and p2->p1.
+      // (If the particles are at the same position any direction will do.)
+      rec2vector p1p2 = (d > 0.0)? (p2.pos - p1.pos) / d: rec2vector(1.0, 0.0);
       rec2vector p2p1 = -p1p2;
 
-      // Calculate component of particles velocities in direction of impact.
-      double
-      p1Impact = vectDotProduct(p1.vel, p1p2),
-      p2Impact = vectDotProduct(p2.vel, p2p1);
+      // Move each particle half of the overlap distance.
+      const double halfOverlap = (2.0 * particleRadius - d) / 2.0;
+      p1.pos += halfOverlap * p2p1;
+      p2.pos += halfOverlap * p1p2;
 
-      // Calculate rebound velocity magnitude.
-      double
-      impactVMag  = p1Impact   + p2Impact,
-      reboundVMag = impactVMag * reboundCoeff;
+      // Calculate the speed at which the particles are approaching each other.
+      const double impactVMag = vectDotProduct(p1.vel, p1p2) + vectDotProduct(p2.vel, p2p1);
+
+      if (impactVMag <= 0.0)
+      {
+         return; // Already moving apart.
+      }
+
+      // Slow impacts do not rebound (a coefficient of 0.5 leaves zero relative velocity in the
+      // direction of impact).  This allows particles held together by gravity to come to rest
+      // against each other, instead of undergoing endless tiny collisions.
+      const double reboundVMag = impactVMag * ((impactVMag < restingSpeed)? 0.5: reboundCoeff);
 
       // Update p1 and p2 velocities.
       p1.vel += reboundVMag * p2p1;
       p2.vel += reboundVMag * p1p2;
-
-      double
-      PostSumVx = p1.vel.x + p2.vel.x,
-      PostSumVy = p1.vel.y + p2.vel.y;
-
-      if (PreSumVx != PostSumVx || PreSumVy != PostSumVy)
-      {
-         //cout << "Sum vx Pre  = " << PreSumVx  << endl
-         //     << "       Post = " << PostSumVx << endl
-         //     << "Sum vy Pre  = " << PreSumVy  << endl
-         //     << "       Post = " << PostSumVy << endl
-         //     << endl;
-      }
    }
 }
 

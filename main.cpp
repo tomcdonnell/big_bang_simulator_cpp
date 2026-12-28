@@ -12,6 +12,10 @@
 #include "lib_tom_cpp/vector.h"
 #include "universe.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <GL/glut.h>
 
 #include <iostream>
@@ -31,10 +35,13 @@ namespace bigBang
 
 namespace
 {
+   const int msPerFrame = 16; // Approx. 60 frames per second.
+
    void display(void);
    void reshape(int, int);
-   void idle(void);
+   void timer(int);
    void setupView(void);
+   void disableVsync(void);
 }
 
 // Main Function Definition ////////////////////////////////////////////////////////////////////////
@@ -58,7 +65,9 @@ int main(int argc, char *argv[])
    // Register functions for main window.
    glutDisplayFunc(display);
    glutReshapeFunc(reshape);
-   glutIdleFunc(idle);
+   glutTimerFunc(msPerFrame, timer, 0);
+
+   disableVsync();
 
    U.init();
 
@@ -80,9 +89,9 @@ namespace
    {
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-      U.draw();
-
       setupView();
+
+      U.draw();
 
       glutSwapBuffers();
    }
@@ -97,17 +106,35 @@ namespace
       mainWinDim.x   = w;
       mainWinDim.y   = h;
       halfMainWinDim = mainWinDim / 2; // keep as integer
+      glViewport(0, 0, w, h);
       glutPostRedisplay();
    }
 
    /*
-    *
+    * Advance the simulation one step per frame, at a rate independent of the computer's speed.
     */
-   void idle(void)
+   void timer(int)
    {
+      glutTimerFunc(msPerFrame, timer, 0);
+
       U.simulate(1.0);
      
       glutPostRedisplay();
+   }
+
+   /*
+    * The frame rate is already limited by timer().  Under Windows, some graphics drivers (eg. NVIDIA)
+    * also use an entire CPU core while waiting for vertical sync, so turn vertical sync off.
+    */
+   void disableVsync(void)
+   {
+#ifdef _WIN32
+      typedef BOOL (WINAPI *SwapIntervalFunc)(int);
+
+      SwapIntervalFunc swapInterval = (SwapIntervalFunc)wglGetProcAddress("wglSwapIntervalEXT");
+
+      if (swapInterval) swapInterval(0);
+#endif
    }
 
    /*
