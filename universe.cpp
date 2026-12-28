@@ -179,6 +179,8 @@ namespace bigBang
 
       if (!wrapEdges) return;
 
+      if (wrapGravity) findCopiesForces();
+
       // The edges have moved, so spread the particles over the new shape.
       // (There are no particles the first time that this function is called.)
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
@@ -188,6 +190,57 @@ namespace bigBang
       }
 
       if (!pVectorOld.empty()) findClosePairs(pVectorOld);
+   }
+
+   /*
+    * Calculate the grid of forces used by copiesForce().
+    */
+   void universe::findCopiesForces(void)
+   {
+      const int    n = nCopiesForcesIntervals;
+      const double w = 2.0 * halfWorldDim.x,
+                   h = 2.0 * halfWorldDim.y;
+
+      // Add the forces due to copies out to a large distance in every direction.
+      const double maxDistance = 5.0 * std::max(w, h);
+      const int    nx          = (int)ceil(maxDistance / w),
+                   ny          = (int)ceil(maxDistance / h);
+
+      // Copies further away are so distant that they can be treated as a continuous sheet of matter
+      // with a rectangular hole.  Each component of the force due to the sheet is proportional to
+      // that component of the displacement, and in the opposite direction.
+      const double x = (nx + 0.5) * w,
+                   y = (ny + 0.5) * h,
+                   k = -4.0 * (G * 2.0 * particleMass) / (w * h * sqrt(x * x + y * y));
+
+      copiesForcesScale = rec2vector(n / w, n / h);
+      copiesForces.resize((n + 1) * (n + 1));
+
+      // Calculate one quarter of the grid.  The other three quarters are mirror images of it.
+      for (int j = 0; j <= n / 2; ++j)
+      {
+         for (int i = 0; i <= n / 2; ++i)
+         {
+            const rec2vector d(w * i / n, h * j / n);
+            rec2vector       sum(d.x * k * y / x, d.y * k * x / y);
+
+            for (int row = -ny; row <= ny; ++row)
+            {
+               for (int col = -nx; col <= nx; ++col)
+               {
+                  if (row != 0 || col != 0) sum += gravForce(d + rec2vector(col * w, row * h));
+               }
+            }
+
+            const int left  = n / 2 - i, top    = (n / 2 - j) * (n + 1),
+                      right = n / 2 + i, bottom = (n / 2 + j) * (n + 1);
+
+            copiesForces[top    + left ] = rec2vector(-sum.x, -sum.y);
+            copiesForces[top    + right] = rec2vector( sum.x, -sum.y);
+            copiesForces[bottom + left ] = rec2vector(-sum.x,  sum.y);
+            copiesForces[bottom + right] = rec2vector( sum.x,  sum.y);
+         }
+      }
    }
 
    /*
@@ -394,7 +447,13 @@ namespace bigBang
 
          for (int j = 0; j < n; ++j)
          {
-            if (j != i) sum += gravForce(displacement(pVectorOld[i], pVectorOld[j]));
+            if (j == i) continue;
+
+            const rec2vector d = displacement(pVectorOld[i], pVectorOld[j]);
+
+            sum += gravForce(d);
+
+            if (wrapEdges && wrapGravity) sum += copiesForce(d);
          }
 
          forces[i] = sum;

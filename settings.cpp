@@ -48,7 +48,8 @@ namespace
       {"Gravity"       ,  1,  40, 0.5 , "%.1f"  },
       {"ReboundCoeff"  , 50, 100, 0.01, "%.2f"  },
       {"SpeedPercent"  ,  5,  40, 5.0 , "%.0f%%"},
-      {"WrapEdges"     ,  0,   1, 1.0 , NULL    }
+      {"WrapEdges"     ,  0,   1, 1.0 , NULL    },
+      {"WrapGravity"   ,  0,   1, 1.0 , NULL    }
    };
 
    double defaultValue(int id);
@@ -59,6 +60,7 @@ namespace
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
+   void enableWrapGravity(HWND window);
 
    INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
 }
@@ -114,6 +116,7 @@ namespace
        case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
        case WRAP_EDGES     : return U.getWrapEdges();
+       case WRAP_GRAVITY   : return U.getWrapGravity();
        default             : return 100.0; // SPEED_PERCENT
       }
    }
@@ -244,6 +247,17 @@ namespace
    }
 
    /*
+    * Allow WRAP_GRAVITY to be changed only if WRAP_EDGES is selected, as otherwise it has no effect.
+    */
+   void enableWrapGravity(HWND window)
+   {
+      EnableWindow
+      (
+         GetDlgItem(window, FIRST_CONTROL + WRAP_GRAVITY), getPosition(window, WRAP_EDGES) == 1
+      );
+   }
+
+   /*
     * Called by Windows whenever something happens that concerns the settings window.
     */
    INT_PTR CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
@@ -262,6 +276,7 @@ namespace
 
             setPosition(window, id, loadPosition(id));
          }
+         enableWrapGravity(window);
          return TRUE;
 
        case WM_HSCROLL:
@@ -273,6 +288,11 @@ namespace
          {
           case DEFAULTS_BUTTON:
             for (int id = 0; id < N_SETTINGS; ++id) setPosition(window, id, defaultPosition(id));
+            enableWrapGravity(window);
+            return TRUE;
+
+          case FIRST_CONTROL + WRAP_EDGES:
+            enableWrapGravity(window);
             return TRUE;
 
           case IDOK:
