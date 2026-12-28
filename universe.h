@@ -40,6 +40,7 @@ namespace bigBang
       unsigned int i, j;             // The particles.
       rec2vector   unit;             // Unit vector in the direction from i to j.
       double       maxApproachSpeed; // Speed at which they will just touch at the end of the step.
+      double       push;             // Change in speed given to each particle to keep them apart.
    };
 
    /*
@@ -74,7 +75,8 @@ namespace bigBang
       wrapEdges(_wrapEdges)          ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
-      nFadeOutSteps(0)
+      nFadeOutSteps(0)               ,
+      contactsTimeStep(0.0)
       {}
 
       void setShape(double aspectRatio); // Must be called before init().
@@ -148,6 +150,10 @@ namespace bigBang
       // long as no particle has moved far from its position when the pairs were found.
       std::vector<std::pair<unsigned int, unsigned int> > closePairs;
       std::vector<rec2vector>                             closePairsPos;
+
+      // Contacts supported in the previous time step, in ascending order of (i, j).
+      std::vector<contact> contacts;
+      double               contactsTimeStep;
    };
 }
 

@@ -161,6 +161,7 @@ namespace bigBang
       // Both arrays must be valid, since draw() may be called before the first simulate().
       pVectorNew = pVectorOld;
 
+      contacts.clear();
       findClosePairs(pVectorOld);
    }
 
@@ -465,12 +466,18 @@ namespace bigBang
     * Changing the velocity of one particle affects all those touching it, so many passes are needed
     * before the velocities in a large clump are all consistent.  If too few passes are made, small
     * overlaps remain, and correcting them makes rotating clumps gradually spin faster.
+    *
+    * The pushes needed change little from one time step to the next, so fewer passes are needed if
+    * those from the previous step are used as a first guess.  Each push may then be increased or
+    * reduced, but never to less than zero, since particles that touch do not stick together.
     */
    void universe::supportTouchingParticles(const double &timeStep)
    {
       if (timeStep <= 0.0) return;
 
-      std::vector<contact> contacts;
+      std::vector<contact> oldContacts;
+      oldContacts.swap(contacts);
+      unsigned int old = 0; // Index of the first old contact not yet passed.
 
       for (unsigned int k = 0; k < closePairs.size(); ++k)
       {
@@ -486,33 +493,67 @@ namespace bigBang
 
          c.unit             = diff / d;
          c.maxApproachSpeed = gap / timeStep;
+         c.push             = 0.0;
+
+         // Faster approaches are real collisions, and are left for resolveCollisions().
+         if (vectDotProduct(pVectorNew[c.i].vel - pVectorNew[c.j].vel, c.unit) >= restingSpeed)
+         {
+            continue;
+         }
+
+         // Find the same contact in the previous step.
+         while
+         (
+            old < oldContacts.size() &&
+            std::make_pair(oldContacts[old].i, oldContacts[old].j) < closePairs[k]
+         )
+         {
+            ++old;
+         }
+
+         if (old < oldContacts.size() && oldContacts[old].i == c.i && oldContacts[old].j == c.j)
+         {
+            // The push needed to oppose gravity is proportional to the time step.
+            c.push = oldContacts[old].push * timeStep / contactsTimeStep;
+         }
+
          contacts.push_back(c);
       }
 
-      const int maxPasses = 200;
+      contactsTimeStep = timeStep;
+
+      for (unsigned int k = 0; k < contacts.size(); ++k)
+      {
+         const contact &c = contacts[k];
+
+         pVectorNew[c.i].vel -= c.push * c.unit;
+         pVectorNew[c.j].vel += c.push * c.unit;
+      }
+
+      const int    maxPasses = 200;
+      const double tolerance = 1e-6; // (m/s)
 
       for (int pass = 0; pass < maxPasses; ++pass)
       {
-         bool velocityChanged = false;
+         bool consistent = true;
 
          for (unsigned int k = 0; k < contacts.size(); ++k)
          {
-            const contact &c             = contacts[k];
-            rec2vector    &v1            = pVectorNew[c.i].vel,
-                          &v2            = pVectorNew[c.j].vel;
-            const double   approachSpeed = vectDotProduct(v1 - v2, c.unit),
-                           excess        = approachSpeed - c.maxApproachSpeed;
+            contact      &c       = contacts[k];
+            rec2vector   &v1      = pVectorNew[c.i].vel,
+                         &v2      = pVectorNew[c.j].vel;
+            const double  excess  = vectDotProduct(v1 - v2, c.unit) - c.maxApproachSpeed,
+                          newPush = std::max(0.0, c.push + excess / 2.0),
+                          change  = newPush - c.push;
 
-            // Faster approaches are real collisions, and are left for resolveCollisions().
-            if (excess > 1e-9 && approachSpeed < restingSpeed)
-            {
-               v1 -= (excess / 2.0) * c.unit;
-               v2 += (excess / 2.0) * c.unit;
-               velocityChanged = true;
-            }
+            v1     -= change * c.unit;
+            v2     += change * c.unit;
+            c.push  = newPush;
+
+            if (fabs(change) > tolerance) consistent = false;
          }
 
-         if (!velocityChanged) break;
+         if (consistent) break;
       }
    }
 
