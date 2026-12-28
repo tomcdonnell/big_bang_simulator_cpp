@@ -30,8 +30,10 @@ The number of particles, their size, gravity, bounciness and speed can be change
 
     .\big_bang_simulator.exe /c
 
-They apply to both the screensaver and the ordinary program, from the next time each is started.
+If *Wrap edges* is selected, opposite edges of the window are joined, so that a particle leaving through one edge returns through the opposite edge.  Gravity and collisions then act by the shortest route between particles, across the edges or not.
 
-Each run starts differently.  Particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump (or after two minutes), the universe fades out and a new one begins.
+The settings apply to both the screensaver and the ordinary program, from the next time each is started.
+
+Each run starts differently.  Unless *Wrap edges* is selected, particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump (or after two minutes), the universe fades out and a new one begins.
 
 The defaults for the settings (except speed) are the default values in the `universe` constructor in `universe.h`.  Settings that have not been changed in the settings window always use these.

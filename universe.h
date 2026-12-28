@@ -46,6 +46,7 @@ namespace bigBang
          const int    _nParticles        = 100   ,
          const double _particleRadius    =  4.0  ,
          const double _reboundCoeff      =  0.4  ,
+         const bool   _wrapEdges         = false ,
          const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
          const double _restingSpeed      =  1.0
@@ -58,6 +59,7 @@ namespace bigBang
       maxInitialV(_maxInitialV)      ,
       reboundCoeff(_reboundCoeff)    ,
       restingSpeed(_restingSpeed)    ,
+      wrapEdges(_wrapEdges)          ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)
@@ -73,9 +75,12 @@ namespace bigBang
       int        getNParticles(void)     const {return nParticles    ;}
       double     getParticleRadius(void) const {return particleRadius;}
       double     getReboundCoeff(void)   const {return reboundCoeff  ;}
+      bool       getWrapEdges(void)      const {return wrapEdges     ;}
 
     private:
 
+      inline void                     wrap(rec2vector &) const;
+      inline rec2vector       displacement(const particle &, const particle &) const;
       inline pol2vector             gravForce(const particle &, const particle &);
       inline bool       detectParticleOverlap(const particle &, const particle &);
 
@@ -86,6 +91,7 @@ namespace bigBang
       void collideParticles(particle &, particle &);
 
       void   updateLifeCycle(void);
+      void   drawParticle(const particle &, double radius);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
       double brightness(void);
@@ -103,6 +109,10 @@ namespace bigBang
       reboundCoeff  ,    // Fraction of approach speed given to each particle in a collision.
                          //   (1.0 = perfectly elastic, 0.5 = no rebound).
       restingSpeed;      // (m/s) Particles colliding slower than this do not rebound.
+
+      const bool wrapEdges; // If true, opposite edges of the window are joined, so that a particle
+                            // leaving through one edge returns through the opposite edge, and all
+                            // distances are measured by the shortest route (across edges or not).
 
       rec2vector halfWorldDim; // (m) Distances from the centre of the window to its edges.
 
@@ -127,12 +137,38 @@ namespace bigBang
    using namespace TomsLibVector;
 
    /*
+    * Given a position, move it by whole widths and heights of the window so that it is inside.
+    * Given a displacement, change it to the shortest equivalent displacement.
+    */
+   inline void universe::wrap(rec2vector &v) const
+   {
+      const double w = 2.0 * halfWorldDim.x,
+                   h = 2.0 * halfWorldDim.y;
+
+      v.x -= w * floor(v.x / w + 0.5);
+      v.y -= h * floor(v.y / h + 0.5);
+   }
+
+   /*
+    * Return the vector from p1 to p2.
+    * All calculations involving the distance between particles must use this function.
+    */
+   inline rec2vector universe::displacement(const particle &p1, const particle &p2) const
+   {
+      rec2vector d = p2.pos - p1.pos;
+
+      if (wrapEdges) wrap(d);
+
+      return d;
+   }
+
+   /*
     * Calculate the gravitational force on p1 due to the
     * gravitational field interaction between p1 and p2.
     */
    inline pol2vector universe::gravForce(const particle &p1, const particle &p2)
    {
-      pol2vector f = convToPol(p2.pos - p1.pos);
+      pol2vector f = convToPol(displacement(p1, p2));
 
       // Particles cannot be closer than touching, so limit r to prevent enormous forces should
       // they overlap slightly.
@@ -148,16 +184,10 @@ namespace bigBang
     */
    inline bool universe::detectParticleOverlap(const particle &p1, const particle &p2)
    {
-      const double &r = particleRadius;
+      const double     minDistance = 2.0 * particleRadius;
+      const rec2vector d           = displacement(p1, p2);
 
-      return
-      (
-         p1.pos.x + r > p2.pos.x - r &&
-         p1.pos.x - r < p2.pos.x + r &&
-         p1.pos.y + r > p2.pos.y - r &&
-         p1.pos.y - r < p2.pos.y + r &&
-         distance(p1.pos, p2.pos) < 2.0 * particleRadius
-      );
+      return fabs(d.x) < minDistance && fabs(d.y) < minDistance && magnitude(d) < minDistance;
    }
 }
 

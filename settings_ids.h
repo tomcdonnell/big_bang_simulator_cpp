@@ -12,8 +12,8 @@
 
 #define SETTINGS_WINDOW 1
 #define DEFAULTS_BUTTON 10
-#define FIRST_SLIDER    100 // One slider for each setting, numbered consecutively.
-#define FIRST_VALUE     200 // One value  for each setting, numbered consecutively.
+#define FIRST_CONTROL   100 // One slider or checkbox for each setting, numbered consecutively.
+#define FIRST_VALUE     200 // One value to display for each slider   , numbered consecutively.
 
 #endif
 

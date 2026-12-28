@@ -30,6 +30,7 @@ namespace
 
    /*
     * Sliders only have whole number positions.  The value of a setting is its position * unit.
+    * The position of a checkbox is 0 or 1.
     */
    struct settingInfo
    {
@@ -37,7 +38,7 @@ namespace
       int         minPosition,
                   maxPosition;
       double      unit;
-      const char *format;      // Used to display the value.
+      const char *format;      // Used to display the value (NULL for a checkbox).
    };
 
    const settingInfo infos[N_SETTINGS] =
@@ -46,7 +47,8 @@ namespace
       {"ParticleRadius",  2,  20, 1.0 , "%.0f"  },
       {"Gravity"       ,  1,  40, 0.5 , "%.1f"  },
       {"ReboundCoeff"  , 40, 100, 0.01, "%.2f"  },
-      {"SpeedPercent"  ,  5,  40, 5.0 , "%.0f%%"}
+      {"SpeedPercent"  ,  5,  40, 5.0 , "%.0f%%"},
+      {"WrapEdges"     ,  0,   1, 1.0 , NULL    }
    };
 
    double defaultValue(int id);
@@ -54,8 +56,8 @@ namespace
    int    loadPosition(int id);
    bool   savePosition(int id, int position);
 
-   void setSlider(HWND window, int id, int position);
-   int  getSlider(HWND window, int id);
+   void setPosition(HWND window, int id, int position);
+   int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
 
    INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
@@ -111,6 +113,7 @@ namespace
        case PARTICLE_RADIUS: return U.getParticleRadius();
        case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
+       case WRAP_EDGES     : return U.getWrapEdges();
        default             : return 100.0; // SPEED_PERCENT
       }
    }
@@ -205,18 +208,29 @@ namespace
    /*
     *
     */
-   void setSlider(HWND window, int id, int position)
+   void setPosition(HWND window, int id, int position)
    {
-      SendDlgItemMessage(window, FIRST_SLIDER + id, TBM_SETPOS, TRUE, position);
+      if (infos[id].format == NULL)
+      {
+         CheckDlgButton(window, FIRST_CONTROL + id, (position == 1)? BST_CHECKED: BST_UNCHECKED);
+         return;
+      }
+
+      SendDlgItemMessage(window, FIRST_CONTROL + id, TBM_SETPOS, TRUE, position);
       displayValue(window, id);
    }
 
    /*
     *
     */
-   int getSlider(HWND window, int id)
+   int getPosition(HWND window, int id)
    {
-      return SendDlgItemMessage(window, FIRST_SLIDER + id, TBM_GETPOS, 0, 0);
+      if (infos[id].format == NULL)
+      {
+         return (IsDlgButtonChecked(window, FIRST_CONTROL + id) == BST_CHECKED)? 1: 0;
+      }
+
+      return SendDlgItemMessage(window, FIRST_CONTROL + id, TBM_GETPOS, 0, 0);
    }
 
    /*
@@ -225,7 +239,7 @@ namespace
    void displayValue(HWND window, int id)
    {
       char text[32];
-      snprintf(text, sizeof(text), infos[id].format, getSlider(window, id) * infos[id].unit);
+      snprintf(text, sizeof(text), infos[id].format, getPosition(window, id) * infos[id].unit);
       SetDlgItemTextA(window, FIRST_VALUE + id, text);
    }
 
@@ -239,22 +253,26 @@ namespace
        case WM_INITDIALOG:
          for (int id = 0; id < N_SETTINGS; ++id)
          {
-            const HWND slider = GetDlgItem(window, FIRST_SLIDER + id);
-            SendMessage(slider, TBM_SETRANGEMIN, FALSE, infos[id].minPosition);
-            SendMessage(slider, TBM_SETRANGEMAX, FALSE, infos[id].maxPosition);
-            setSlider(window, id, loadPosition(id));
+            if (infos[id].format != NULL)
+            {
+               const HWND slider = GetDlgItem(window, FIRST_CONTROL + id);
+               SendMessage(slider, TBM_SETRANGEMIN, FALSE, infos[id].minPosition);
+               SendMessage(slider, TBM_SETRANGEMAX, FALSE, infos[id].maxPosition);
+            }
+
+            setPosition(window, id, loadPosition(id));
          }
          return TRUE;
 
        case WM_HSCROLL:
-         displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_SLIDER);
+         displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL);
          return TRUE;
 
        case WM_COMMAND:
          switch (LOWORD(wParam))
          {
           case DEFAULTS_BUTTON:
-            for (int id = 0; id < N_SETTINGS; ++id) setSlider(window, id, defaultPosition(id));
+            for (int id = 0; id < N_SETTINGS; ++id) setPosition(window, id, defaultPosition(id));
             return TRUE;
 
           case IDOK:
@@ -263,7 +281,7 @@ namespace
 
             for (int id = 0; id < N_SETTINGS; ++id)
             {
-               if (!savePosition(id, getSlider(window, id))) saved = false;
+               if (!savePosition(id, getPosition(window, id))) saved = false;
             }
 
             if (!saved)

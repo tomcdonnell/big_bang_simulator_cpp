@@ -17,7 +17,7 @@
 
 namespace bigBang
 {
-   // The order must match that of the table in "settings.cpp", and of the sliders in "settings.rc".
+   // The order must match that of the table in "settings.cpp", and of the controls in "settings.rc".
    enum settingId
    {
       N_PARTICLES    ,
@@ -25,6 +25,7 @@ namespace bigBang
       GRAVITY        , // Value of G for 100 particles (see universe::G).
       REBOUND_COEFF  ,
       SPEED_PERCENT  ,
+      WRAP_EDGES     , // 0.0 = false, 1.0 = true.
       N_SETTINGS
    };
 }
