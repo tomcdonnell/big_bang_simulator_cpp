@@ -227,8 +227,7 @@ namespace bigBang
     */
    void universe::simulate(double timeStep)
    {
-      // Large steps would be inaccurate, so divide them into steps no larger than 1.0.
-      const int nSubSteps = std::max(1, (int)ceil(timeStep));
+      const int nSubSteps = nSubStepsNeeded(timeStep);
 
       for (int i = 0; i < nSubSteps; ++i)
       {
@@ -245,6 +244,26 @@ namespace bigBang
       }
 
       updateLifeCycle();
+   }
+
+   /*
+    * Return the number of smaller steps into which timeStep must be divided to be accurate.
+    * The smaller steps must be no larger than 1.0, and must be small enough that the fastest particle
+    * moves no more than a quarter of its diameter.  Otherwise fast particles would be deep inside
+    * each other, or would even have passed through each other, before their collision was detected.
+    */
+   int universe::nSubStepsNeeded(double timeStep)
+   {
+      double maxSpeed = 0.0;
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         maxSpeed = std::max(maxSpeed, magnitude(pVectorOld[i].vel));
+      }
+
+      const double maxDistance = particleRadius / 2.0;
+
+      return std::max(1, (int)ceil(timeStep * std::max(1.0, maxSpeed / maxDistance)));
    }
 
    /*

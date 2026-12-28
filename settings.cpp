@@ -46,7 +46,7 @@ namespace
       {"Particles"     , 10, 200, 1.0 , "%.0f"  },
       {"ParticleRadius",  2,  20, 1.0 , "%.0f"  },
       {"Gravity"       ,  1,  40, 0.5 , "%.1f"  },
-      {"ReboundCoeff"  , 40, 100, 0.01, "%.2f"  },
+      {"ReboundCoeff"  , 50, 100, 0.01, "%.2f"  },
       {"SpeedPercent"  ,  5,  40, 5.0 , "%.0f%%"},
       {"WrapEdges"     ,  0,   1, 1.0 , NULL    }
    };

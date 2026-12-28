@@ -45,7 +45,7 @@ namespace bigBang
          const double _G                 =  5.0  ,
          const int    _nParticles        = 100   ,
          const double _particleRadius    =  4.0  ,
-         const double _reboundCoeff      =  0.4  ,
+         const double _reboundCoeff      =  0.5  ,
          const bool   _wrapEdges         = false ,
          const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
@@ -84,6 +84,7 @@ namespace bigBang
       inline pol2vector             gravForce(const particle &, const particle &);
       inline bool       detectParticleOverlap(const particle &, const particle &);
 
+      int  nSubStepsNeeded(double timeStep);
       void moveParticles(const double &timeStep);
 
       void supportTouchingParticles(const double &timeStep);
@@ -107,7 +108,8 @@ namespace bigBang
       particleMass  ,    // (kg)
       maxInitialV   ,    // (m/s)
       reboundCoeff  ,    // Fraction of approach speed given to each particle in a collision.
-                         //   (1.0 = perfectly elastic, 0.5 = no rebound).
+                         //   (1.0 = perfectly elastic, 0.5 = no rebound).  Must not be less than
+                         //   0.5, or particles would continue to approach after colliding.
       restingSpeed;      // (m/s) Particles colliding slower than this do not rebound.
 
       const bool wrapEdges; // If true, opposite edges of the window are joined, so that a particle
