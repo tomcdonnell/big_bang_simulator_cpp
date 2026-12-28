@@ -15,15 +15,73 @@
 #include <iostream>
 
 #include <assert.h>
-#include <time.h>
 
 // Global Variable Definitions /////////////////////////////////////////////////////////////////////
 
 namespace bigBang
 {
    extern rec2vector
-   mainWinDim,     // Defined in main.cpp.
-   halfMainWinDim; // Defined in main.cpp.
+   worldDim,     // Defined in main.cpp.
+   halfWorldDim; // Defined in main.cpp.
+}
+
+// File Scope Constants and Functions //////////////////////////////////////////////////////////////
+
+namespace
+{
+   using namespace bigBang;
+
+   // All durations are in simulation steps (approx. 60 per second).
+   const int
+   fadeInDuration    =   60, // Time taken for a new universe to appear.
+   fadeOutDuration   =  120, // Time taken for an old universe to disappear.
+   settledDuration   =  300, // Time for which to show a universe after it has become one clump.
+   maxLifeTime       = 7200, // Time after which to start again even if not settled.
+   clumpTestInterval =   30; // Time between tests for having become one clump.
+
+   /*
+    * Set the colour of the particle to a random hue.
+    */
+   void setRandomColour(particle &p)
+   {
+      const double hue = random(0.0, 2.0 * M_PI);
+
+      // The three components are one third of a cycle apart.
+      p.red   = 0.6 + 0.4 * cos(hue                   );
+      p.green = 0.6 + 0.4 * cos(hue - 2.0 * M_PI / 3.0);
+      p.blue  = 0.6 + 0.4 * cos(hue + 2.0 * M_PI / 3.0);
+   }
+
+   /*
+    * Draw a filled circle, shaded from a highlight at upper left to a dark edge at lower right so
+    * that it looks like a ball.
+    */
+   void drawBall(const particle &p, double radius, double brightness)
+   {
+      const int    nSides    = 32;
+      const double highlight = 0.35; // Distance from centre as a fraction of radius.
+
+      glBegin(GL_TRIANGLE_FAN);
+
+      glColor3f
+      (
+         brightness * (0.5 + 0.5 * p.red  ),
+         brightness * (0.5 + 0.5 * p.green),
+         brightness * (0.5 + 0.5 * p.blue )
+      );
+      glVertex2f(p.pos.x - highlight * radius, p.pos.y + highlight * radius);
+
+      for (int i = 0; i <= nSides; ++i)
+      {
+         const double angle = 2.0 * M_PI * i / nSides,
+                      shade = brightness * (0.4 + 0.25 * cos(angle - 0.75 * M_PI));
+
+         glColor3f(shade * p.red, shade * p.green, shade * p.blue);
+         glVertex2f(p.pos.x + radius * cos(angle), p.pos.y + radius * sin(angle));
+      }
+
+      glEnd();
+   }
 }
 
 // Class Universe Member Function Definitions //////////////////////////////////////////////////////
@@ -31,14 +89,16 @@ namespace bigBang
 namespace bigBang
 {
    /*
-    *
+    * Start a new universe.
     */
    void universe::init(void)
    {
       unsigned int i, j;
       bool placed;
 
-//      srand((unsigned)time(NULL));
+      nSteps        = 0;
+      nSettledSteps = 0;
+      nFadeOutSteps = 0;
 
       pVectorOld.resize(nParticles);
       pVectorNew.resize(nParticles);
@@ -50,8 +110,8 @@ namespace bigBang
          while (!placed)
          {
             // Initialise particle positions to random within range [partRadius, max - partRadius].
-            pVectorOld[i].pos.x = random(particleRadius, mainWinDim.x - particleRadius);
-            pVectorOld[i].pos.y = random(particleRadius, mainWinDim.y - particleRadius);
+            pVectorOld[i].pos.x = random(particleRadius, worldDim.x - particleRadius);
+            pVectorOld[i].pos.y = random(particleRadius, worldDim.y - particleRadius);
 
             placed = true;
 
@@ -68,13 +128,15 @@ namespace bigBang
          // Initialise particle velocities to random within range [maxInitialV, -maxInitialV].
          pVectorOld[i].vel.x = random(-maxInitialV, maxInitialV);
          pVectorOld[i].vel.y = random(-maxInitialV, maxInitialV);
+
+         setRandomColour(pVectorOld[i]);
       }
 /*
       // Override with test values.
-      pVectorOld[0].pos = rec2vector(halfMainWinDim.x + 50.0,            100.0);
-      pVectorOld[0].vel = rec2vector(                    0.0,              4.0);
-      pVectorOld[1].pos = rec2vector(halfMainWinDim.x       , halfMainWinDim.y);
-      pVectorOld[1].vel = rec2vector(                    0.0,             -2.0);
+      pVectorOld[0].pos = rec2vector(halfWorldDim.x + 50.0,          100.0);
+      pVectorOld[0].vel = rec2vector(                  0.0,            4.0);
+      pVectorOld[1].pos = rec2vector(halfWorldDim.x       , halfWorldDim.y);
+      pVectorOld[1].vel = rec2vector(                  0.0,           -2.0);
 */
       // Both arrays must be valid, since draw() may be called before the first simulate().
       pVectorNew = pVectorOld;
@@ -87,16 +149,9 @@ namespace bigBang
     */
    void universe::draw(void)
    {
-      glColor3f(1.0, 1.0, 1.0);
-
-      glMatrixMode(GL_MODELVIEW);
-
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         glPushMatrix();
-         glTranslatef(pVectorOld[i].pos.x, pVectorOld[i].pos.y, 0.0);
-         glutWireSphere(particleRadius, 20, 10);
-         glPopMatrix();
+         drawBall(pVectorOld[i], particleRadius, brightness());
       }
    }
 
@@ -111,6 +166,70 @@ namespace bigBang
 
       // The new state of the universe is now legal so we can swap the new and old particle arrays.
       pVectorOld.swap(pVectorNew);
+
+      updateLifeCycle();
+   }
+
+   /*
+    * Once all the particles have settled into one clump, or the universe has become too old, fade
+    * out and then start a new universe.
+    */
+   void universe::updateLifeCycle(void)
+   {
+      ++nSteps;
+
+      if (nFadeOutSteps > 0)
+      {
+         if (++nFadeOutSteps > fadeOutDuration) init();
+
+         return;
+      }
+
+      if (nSteps % clumpTestInterval == 0)
+      {
+         nSettledSteps = (allInOneClump())? nSettledSteps + clumpTestInterval: 0;
+      }
+
+      if (nSettledSteps >= settledDuration || nSteps >= maxLifeTime) nFadeOutSteps = 1;
+   }
+
+   /*
+    * Return true if every particle is connected to every other by a chain of particles that are
+    * touching (or very nearly so).
+    */
+   bool universe::allInOneClump(void)
+   {
+      const double maxDistance = 2.2 * particleRadius;
+
+      // Starting with particle 0, repeatedly add the neighbours of the particles found so far.
+      std::vector<bool>         found(nParticles, false);
+      std::vector<unsigned int> clump(1, 0);
+      found[0] = true;
+
+      for (unsigned int i = 0; i < clump.size(); ++i)
+      {
+         for (unsigned int j = 0; j < nParticles; ++j)
+         {
+            if (!found[j] && distance(pVectorOld[clump[i]].pos, pVectorOld[j].pos) < maxDistance)
+            {
+               found[j] = true;
+               clump.push_back(j);
+            }
+         }
+      }
+
+      return clump.size() == nParticles;
+   }
+
+   /*
+    * Return the brightness at which to draw the universe (range [0.0, 1.0]).
+    */
+   double universe::brightness(void)
+   {
+      const double fadeIn  = (double)nSteps / fadeInDuration,
+                   fadeOut = 1.0 - (double)nFadeOutSteps / fadeOutDuration;
+
+      return std::max(0.0, std::min(1.0, std::min(fadeIn, fadeOut)));
    }
 
    /*

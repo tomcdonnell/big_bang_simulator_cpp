@@ -27,6 +27,7 @@ namespace bigBang
    {
     public:
       rec2vector pos, vel;
+      float      red, green, blue; // Range [0.0, 1.0].
    };
 
    /*
@@ -41,11 +42,11 @@ namespace bigBang
        */
       universe
       (
-         const double _G                 =  1.0e3,
-         const int    _nParticles        =  3    ,
-         const double _particleRadius    = 50.0  ,
+         const double _G                 =  5.0  ,
+         const int    _nParticles        = 100   ,
+         const double _particleRadius    = 18.0  ,
          const double _particleMass      =  1.0  , 
-         const double _maxInitialV       =  0.0  ,
+         const double _maxInitialV       =  1.0  ,
          const double _reboundCoeff      =  0.9  ,
          const double _restingSpeed      =  1.0
       )
@@ -56,7 +57,10 @@ namespace bigBang
       particleMass(_particleMass)    ,
       maxInitialV(_maxInitialV)      ,
       reboundCoeff(_reboundCoeff)    ,
-      restingSpeed(_restingSpeed)
+      restingSpeed(_restingSpeed)    ,
+      nSteps(0)                      ,
+      nSettledSteps(0)               ,
+      nFadeOutSteps(0)
       {}
 
       void init(void);
@@ -77,6 +81,10 @@ namespace bigBang
       void resolveCollisions(void);
       void collideParticles(particle &, particle &);
 
+      void   updateLifeCycle(void);
+      bool   allInOneClump(void);
+      double brightness(void);
+
       const unsigned int nParticles;
 
       const double
@@ -84,12 +92,17 @@ namespace bigBang
                          //   Chosen arbitrarily, but for consistent velocities,
                          //   needs to be inv-proportional to nParticles
                          //   (fewer particles need stronger gravity).
-      particleRadius,    // (m) (1 pixel = 1m)
+      particleRadius,    // (m) (see worldDim in "main.cpp")
       particleMass  ,    // (kg)
       maxInitialV   ,    // (m/s)
       reboundCoeff  ,    // Fraction of approach speed given to each particle in a collision.
                          //   (1.0 = perfectly elastic, 0.5 = no rebound).
       restingSpeed;      // (m/s) Particles colliding slower than this do not rebound.
+
+      int
+      nSteps,        // Number of steps simulated since the last call to init().
+      nSettledSteps, // Number of steps for which all particles have been in one clump.
+      nFadeOutSteps; // Number of steps since fading out began (0 if not fading out).
 
       std::vector<particle>
       pVectorOld, // Old array is always in consistent state (ie. no overlap).
@@ -123,10 +136,10 @@ namespace bigBang
       return f;
    }
 
-   extern rec2vector mainWinDim; // defined in "main.cpp"
+   extern rec2vector worldDim; // defined in "main.cpp"
 
    /*
-    * If particles positions are outside screen boundaries,
+    * If particles positions are outside world boundaries,
     * Calculate new positions mirrored about the border line(s) that was(were) exceeded.
     * (result is particles bounce off walls)
     */
@@ -139,22 +152,22 @@ namespace bigBang
                       &v = pVectorNew[i].vel;
 
          // Bounce x coordinate and velocity.
-              if (p.x > mainWinDim.x - r) {p.x = 2.0 * (mainWinDim.x - r) - p.x; v.x = -fabs(v.x);}
-         else if (p.x <                r) {p.x = 2.0 *                 r  - p.x; v.x =  fabs(v.x);}
+              if (p.x > worldDim.x - r) {p.x = 2.0 * (worldDim.x - r) - p.x; v.x = -fabs(v.x);}
+         else if (p.x <              r) {p.x = 2.0 *               r  - p.x; v.x =  fabs(v.x);}
 
          // Bounce y coordinate and velocity.
-              if (p.y > mainWinDim.y - r) {p.y = 2.0 * (mainWinDim.y - r) - p.y; v.y = -fabs(v.y);}
-         else if (p.y <                r) {p.y = 2.0 *                 r  - p.y; v.y =  fabs(v.y);}
+              if (p.y > worldDim.y - r) {p.y = 2.0 * (worldDim.y - r) - p.y; v.y = -fabs(v.y);}
+         else if (p.y <              r) {p.y = 2.0 *               r  - p.y; v.y =  fabs(v.y);}
 
          // Particles may be far outside the boundaries if the window has been made smaller.
-         p.x = std::max(r, std::min(p.x, mainWinDim.x - r));
-         p.y = std::max(r, std::min(p.y, mainWinDim.y - r));
+         p.x = std::max(r, std::min(p.x, worldDim.x - r));
+         p.y = std::max(r, std::min(p.y, worldDim.y - r));
       }
    }
 
    /*
     * Alternative to bounce().
-    * If particles positions are outside screen boundaries,
+    * If particles positions are outside world boundaries,
     * Calculate new positions by wrapping coordinates through opposite walls.
     * (result is particles disappear through one wall, and reappear at the opposite one)
     */
@@ -165,12 +178,12 @@ namespace bigBang
          rec2vector   &p = pVectorNew[i].pos;
 
          // Wrap x coordinate.
-              if (p.x > mainWinDim.x) p.x -= mainWinDim.x;
-         else if (p.x <          0.0) p.x += mainWinDim.x;
+              if (p.x > worldDim.x) p.x -= worldDim.x;
+         else if (p.x <        0.0) p.x += worldDim.x;
 
          // Wrap y coordinate.
-              if (p.y > mainWinDim.y) p.y -= mainWinDim.y;
-         else if (p.y <          0.0) p.y += mainWinDim.y;
+              if (p.y > worldDim.y) p.y -= worldDim.y;
+         else if (p.y <        0.0) p.y += worldDim.y;
       }
    }
 

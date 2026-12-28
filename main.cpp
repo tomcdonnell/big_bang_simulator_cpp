@@ -20,13 +20,17 @@
 
 #include <iostream>
 
+#include <stdlib.h>
+#include <time.h>
+
 // Global Variable Definitions /////////////////////////////////////////////////////////////////////
 
 namespace bigBang
 {
    rec2vector
-   mainWinDim(600, 600),
-   halfMainWinDim(mainWinDim.x / 2, mainWinDim.y / 2);
+   mainWinDim(960, 540),                              // (pixels)
+   worldDim(1920, 1080),                              // (m) Has same shape as main window.
+   halfWorldDim(worldDim.x / 2.0, worldDim.y / 2.0);
 
    universe U;
 }
@@ -35,7 +39,8 @@ namespace bigBang
 
 namespace
 {
-   const int msPerFrame = 16; // Approx. 60 frames per second.
+   const int    msPerFrame = 16;              // Approx. 60 frames per second.
+   const double worldArea  = 1920.0 * 1080.0; // (m^2)
 
    void display(void);
    void reshape(int, int);
@@ -55,7 +60,7 @@ int main(int argc, char *argv[])
 
    // Initialise glut.
    glutInit(&argc, argv);
-   glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
+   glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_MULTISAMPLE);
    
    // Create main window.
    glutInitWindowSize(mainWinDim.x, mainWinDim.y);
@@ -68,6 +73,9 @@ int main(int argc, char *argv[])
    glutTimerFunc(msPerFrame, timer, 0);
 
    disableVsync();
+
+   // Make each run different.
+   srand((unsigned)time(NULL));
 
    U.init();
 
@@ -97,15 +105,20 @@ namespace
    }
 
    /*
-    *
+    * Give the world the same shape as the window, so that particles are always drawn round.
+    * The area of the world is constant, so the particles fit no matter how small the window is.
     */
    void reshape(int w, int h)
    {
       using namespace bigBang;
 
-      mainWinDim.x   = w;
-      mainWinDim.y   = h;
-      halfMainWinDim = mainWinDim / 2; // keep as integer
+      if (w <= 0 || h <= 0) return; // Window has been minimised.
+
+      mainWinDim.x = w;
+      mainWinDim.y = h;
+      worldDim.x   = sqrt(worldArea * w / h);
+      worldDim.y   = worldArea / worldDim.x;
+      halfWorldDim = worldDim / 2.0;
       glViewport(0, 0, w, h);
       glutPostRedisplay();
    }
@@ -148,18 +161,18 @@ namespace
       glLoadIdentity();
       glOrtho
       (
-         -halfMainWinDim.x,  halfMainWinDim.x, // Left  , right.
-         -halfMainWinDim.y,  halfMainWinDim.y, // Bottom, top  .
-         0.0              ,  200.0             // Near  , far  .
+         -halfWorldDim.x,  halfWorldDim.x, // Left  , right.
+         -halfWorldDim.y,  halfWorldDim.y, // Bottom, top  .
+         0.0            ,  200.0           // Near  , far  .
       );
 
       glMatrixMode(GL_MODELVIEW);
       glLoadIdentity();
       gluLookAt
       (
-         halfMainWinDim.x, halfMainWinDim.y, 100.0, // Look from.
-         halfMainWinDim.x, halfMainWinDim.y,   0.0, // Look at  .
-         0.0             ,              1.0,   0.0  // Up vector.
+         halfWorldDim.x, halfWorldDim.y, 100.0, // Look from.
+         halfWorldDim.x, halfWorldDim.y,   0.0, // Look at  .
+         0.0           ,            1.0,   0.0  // Up vector.
       );
    }
 }
