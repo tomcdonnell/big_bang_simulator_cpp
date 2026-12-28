@@ -44,10 +44,10 @@ namespace bigBang
       (
          const double _G                 =  5.0  ,
          const int    _nParticles        = 100   ,
-         const double _particleRadius    = 18.0  ,
+         const double _particleRadius    =  4.0  ,
          const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
-         const double _reboundCoeff      =  0.9  ,
+         const double _reboundCoeff      =  0.4  ,
          const double _restingSpeed      =  1.0
       )
       :
