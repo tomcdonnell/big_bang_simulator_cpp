@@ -13,7 +13,7 @@
 
 #define SLIDER_STYLE (TBS_HORZ | TBS_NOTICKS | WS_TABSTOP)
 
-SETTINGS_WINDOW DIALOGEX 0, 0, 260, 176
+SETTINGS_WINDOW DIALOGEX 0, 0, 260, 196
 STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Big Bang Simulator Settings"
 FONT 8, "MS Shell Dlg"
@@ -26,26 +26,30 @@ BEGIN
    CONTROL "", FIRST_CONTROL + 1, TRACKBAR_CLASS, SLIDER_STYLE,  82,  30, 140, 14
    RTEXT   ""                    , FIRST_VALUE  + 1  , 224,  32,  28, 10
 
-   LTEXT   "&Gravity"            , -1                ,   8,  52,  72, 10
+   LTEXT   "Max &initial velocity", -1               ,   8,  52,  72, 10
    CONTROL "", FIRST_CONTROL + 2, TRACKBAR_CLASS, SLIDER_STYLE,  82,  50, 140, 14
    RTEXT   ""                    , FIRST_VALUE  + 2  , 224,  52,  28, 10
 
-   LTEXT   "&Bounciness"         , -1                ,   8,  72,  72, 10
+   LTEXT   "&Gravity"            , -1                ,   8,  72,  72, 10
    CONTROL "", FIRST_CONTROL + 3, TRACKBAR_CLASS, SLIDER_STYLE,  82,  70, 140, 14
    RTEXT   ""                    , FIRST_VALUE  + 3  , 224,  72,  28, 10
 
-   LTEXT   "S&peed"              , -1                ,   8,  92,  72, 10
+   LTEXT   "&Bounciness"         , -1                ,   8,  92,  72, 10
    CONTROL "", FIRST_CONTROL + 4, TRACKBAR_CLASS, SLIDER_STYLE,  82,  90, 140, 14
    RTEXT   ""                    , FIRST_VALUE  + 4  , 224,  92,  28, 10
 
-   AUTOCHECKBOX  "&Wrap edges (particles leaving one side return on the opposite side)",
-                              FIRST_CONTROL + 5,  8, 113, 244, 10
-   AUTOCHECKBOX  "Gravity &acts in all directions across the edges, not only the shortest",
-                              FIRST_CONTROL + 6, 20, 127, 232, 10
+   LTEXT   "S&peed"              , -1                ,   8, 112,  72, 10
+   CONTROL "", FIRST_CONTROL + 5, TRACKBAR_CLASS, SLIDER_STYLE,  82, 110, 140, 14
+   RTEXT   ""                    , FIRST_VALUE  + 5  , 224, 112,  28, 10
 
-   PUSHBUTTON    "&Defaults", DEFAULTS_BUTTON,   8, 154, 54, 14
-   DEFPUSHBUTTON "OK"       , IDOK           , 140, 154, 54, 14
-   PUSHBUTTON    "Cancel"   , IDCANCEL       , 198, 154, 54, 14
+   AUTOCHECKBOX  "&Wrap edges (particles leaving one side return on the opposite side)",
+                              FIRST_CONTROL + 6,  8, 133, 244, 10
+   AUTOCHECKBOX  "Gravity &acts in all directions across the edges, not only the shortest",
+                              FIRST_CONTROL + 7, 20, 147, 232, 10
+
+   PUSHBUTTON    "&Defaults", DEFAULTS_BUTTON,   8, 174, 54, 14
+   DEFPUSHBUTTON "OK"       , IDOK           , 140, 174, 54, 14
+   PUSHBUTTON    "Cancel"   , IDCANCEL       , 198, 174, 54, 14
 END
 
 // Without this Windows draws sliders and buttons in the style of Windows 95.

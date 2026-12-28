@@ -45,6 +45,7 @@ namespace
    {
       {"Particles"     ,  2, 1000, 1.0 , "%.0f"  },
       {"ParticleRadius",  2,   20, 1.0 , "%.0f"  },
+      {"MaxInitialV"   ,  0,   50, 0.1 , "%.1f"  },
       {"Gravity"       ,  1,   40, 0.5 , "%.1f"  },
       {"ReboundCoeff"  ,  0,  100, 0.01, "%.2f"  },
       {"SpeedPercent"  ,  5,   40, 5.0 , "%.0f%%"},
@@ -113,6 +114,7 @@ namespace
       {
        case N_PARTICLES    : return U.getNParticles();
        case PARTICLE_RADIUS: return U.getParticleRadius();
+       case MAX_INITIAL_V  : return U.getMaxInitialV();
        case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
        case WRAP_EDGES     : return U.getWrapEdges();

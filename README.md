@@ -26,7 +26,7 @@ Windows runs the screensaver from wherever the file was when it was installed, s
 Settings
 --------
 
-The number of particles, their size, gravity, bounciness and speed can be changed by clicking *Settings* in the Windows screensaver settings, by right-clicking `big_bang_simulator.scr` and choosing *Configure*, or by running:
+The number of particles, their size, maximum initial velocity, gravity, bounciness and speed can be changed by clicking *Settings* in the Windows screensaver settings, by right-clicking `big_bang_simulator.scr` and choosing *Configure*, or by running:
 
     .\big_bang_simulator.exe /c
 

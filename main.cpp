@@ -61,7 +61,8 @@ namespace
          loadSetting(PARTICLE_RADIUS),
          loadSetting(REBOUND_COEFF),
          loadSetting(WRAP_EDGES)   != 0.0,
-         loadSetting(WRAP_GRAVITY) != 0.0
+         loadSetting(WRAP_GRAVITY) != 0.0,
+         loadSetting(MAX_INITIAL_V)
       )
       {}
 
