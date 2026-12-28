@@ -444,37 +444,53 @@ namespace bigBang
     *
     * This must be done before the particles are moved.  If resting contacts were instead left for
     * resolveCollisions() to correct, clumps of particles would slowly gain energy and spin apart.
+    *
+    * Changing the velocity of one particle affects all those touching it, so many passes are needed
+    * before the velocities in a large clump are all consistent.  If too few passes are made, small
+    * overlaps remain, and correcting them makes rotating clumps gradually spin faster.
     */
    void universe::supportTouchingParticles(const double &timeStep)
    {
       if (timeStep <= 0.0) return;
 
-      const int maxPasses = 20;
+      std::vector<contact> contacts;
+
+      for (unsigned int k = 0; k < closePairs.size(); ++k)
+      {
+         contact c;
+         c.i = closePairs[k].first;
+         c.j = closePairs[k].second;
+
+         const rec2vector diff = displacement(pVectorOld[c.i], pVectorOld[c.j]);
+         const double     d    = magnitude(diff),
+                          gap  = std::max(0.0, d - 2.0 * particleRadius);
+
+         if (d == 0.0 || gap > restingSpeed * timeStep) continue;
+
+         c.unit             = diff / d;
+         c.maxApproachSpeed = gap / timeStep;
+         contacts.push_back(c);
+      }
+
+      const int maxPasses = 200;
 
       for (int pass = 0; pass < maxPasses; ++pass)
       {
          bool velocityChanged = false;
 
-         for (unsigned int k = 0; k < closePairs.size(); ++k)
+         for (unsigned int k = 0; k < contacts.size(); ++k)
          {
-            const unsigned int i    = closePairs[k].first,
-                               j    = closePairs[k].second;
-            const rec2vector   diff = displacement(pVectorOld[i], pVectorOld[j]);
-            const double       d    = magnitude(diff),
-                               gap  = std::max(0.0, d - 2.0 * particleRadius);
-
-            if (d == 0.0 || gap > restingSpeed * timeStep) continue;
-
-            const rec2vector unit          = diff / d;
-            const double     approachSpeed =
-               vectDotProduct(pVectorNew[i].vel - pVectorNew[j].vel, unit);
-            const double     excess        = approachSpeed - gap / timeStep;
+            const contact &c             = contacts[k];
+            rec2vector    &v1            = pVectorNew[c.i].vel,
+                          &v2            = pVectorNew[c.j].vel;
+            const double   approachSpeed = vectDotProduct(v1 - v2, c.unit),
+                           excess        = approachSpeed - c.maxApproachSpeed;
 
             // Faster approaches are real collisions, and are left for resolveCollisions().
             if (excess > 1e-9 && approachSpeed < restingSpeed)
             {
-               pVectorNew[i].vel -= (excess / 2.0) * unit;
-               pVectorNew[j].vel += (excess / 2.0) * unit;
+               v1 -= (excess / 2.0) * c.unit;
+               v2 += (excess / 2.0) * c.unit;
                velocityChanged = true;
             }
          }

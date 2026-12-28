@@ -32,6 +32,17 @@ namespace bigBang
    };
 
    /*
+    * Two particles that are touching, or very nearly so.
+    */
+   class contact
+   {
+    public:
+      unsigned int i, j;             // The particles.
+      rec2vector   unit;             // Unit vector in the direction from i to j.
+      double       maxApproachSpeed; // Speed at which they will just touch at the end of the step.
+   };
+
+   /*
     *
     */
    class universe
