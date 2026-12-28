@@ -60,6 +60,7 @@ namespace bigBang
          const double _particleRadius    =  4.0  ,
          const double _reboundCoeff      =  0.5  ,
          const bool   _wrapEdges         = false ,
+         const bool   _wrapGravity       = false ,
          const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
          const double _restingSpeed      =  1.0
@@ -73,6 +74,7 @@ namespace bigBang
       reboundCoeff(_reboundCoeff)    ,
       restingSpeed(_restingSpeed)    ,
       wrapEdges(_wrapEdges)          ,
+      wrapGravity(_wrapGravity)      ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
@@ -90,16 +92,20 @@ namespace bigBang
       double     getParticleRadius(void) const {return particleRadius;}
       double     getReboundCoeff(void)   const {return reboundCoeff  ;}
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
+      bool       getWrapGravity(void)    const {return wrapGravity   ;}
 
     private:
 
       inline void                     wrap(rec2vector &) const;
       inline rec2vector       displacement(const particle &, const particle &) const;
       inline rec2vector             gravForce(const rec2vector &displacement);
+      inline rec2vector           copiesForce(const rec2vector &displacement) const;
       inline bool       detectParticleOverlap(const particle &, const particle &);
 
       int  nSubStepsNeeded(double timeStep);
       void moveParticles(const double &timeStep);
+
+      void findCopiesForces(void);
 
       void findClosePairs(const std::vector<particle> &);
       bool hasMovedFar(unsigned int i);
@@ -133,6 +139,9 @@ namespace bigBang
                             // leaving through one edge returns through the opposite edge, and all
                             // distances are measured by the shortest route (across edges or not).
 
+      const bool wrapGravity; // If true, and wrapEdges is true, gravity acts by every possible route
+                              // instead of only the shortest (see copiesForce()).
+
       rec2vector halfWorldDim; // (m) Distances from the centre of the window to its edges.
 
       int
@@ -144,6 +153,12 @@ namespace bigBang
       pVectorOld, // Old array is always in consistent state (ie. no overlap).
       pVectorNew; // New array is used during simulation to ensure that all inconsistencies are
                   // removed before old becomes new and vice-versa.
+
+      // Used only if wrapGravity is true.  Values of copiesForce() for a grid of displacements ranging
+      // from -halfWorldDim to halfWorldDim, with nCopiesForcesIntervals intervals in each direction.
+      enum {nCopiesForcesIntervals = 192};
+      std::vector<rec2vector> copiesForces;
+      rec2vector              copiesForcesScale; // Number of intervals per metre.
 
       // Pairs of particles (i, j) where i < j, in ascending order, that are close enough together
       // that they might touch.  All other pairs can be ignored when dealing with contacts, for as
@@ -217,6 +232,36 @@ namespace bigBang
 
       // The magnitude of the force is (G * 2.0 * particleMass) / (r * r).
       return displacement * ((G * 2.0 * particleMass) / (r * r * d));
+   }
+
+   /*
+    * If wrapGravity is true, a particle is attracted to another not only by the shortest route, but
+    * by every route that crosses the edges of the window any number of times.  This is the same as if
+    * the window were surrounded by endless copies of itself.  Return the total force due to
+    * all the copies of the other particle except the nearest, given the shortest displacement to it.
+    * This varies smoothly, so can be found accurately from the nearest values in the grid.
+    */
+   inline rec2vector universe::copiesForce(const rec2vector &displacement) const
+   {
+      const int    n = nCopiesForcesIntervals;
+      const double x = (displacement.x + halfWorldDim.x) * copiesForcesScale.x,
+                   y = (displacement.y + halfWorldDim.y) * copiesForcesScale.y;
+      const int    i = std::max(0, std::min((int)x, n - 1)),
+                   j = std::max(0, std::min((int)y, n - 1));
+      const double u = x - i,
+                   v = y - j;
+
+      // Find the weighted mean of the values at the four corners of the grid square.
+      const rec2vector *f1  = &copiesForces[j * (n + 1) + i],
+                       *f2  = f1 + n + 1;
+      const double      w11 = (1.0 - u) * (1.0 - v), w12 = u * (1.0 - v),
+                        w21 = (1.0 - u) *        v , w22 = u *        v ;
+
+      return rec2vector
+      (
+         w11 * f1[0].x + w12 * f1[1].x + w21 * f2[0].x + w22 * f2[1].x,
+         w11 * f1[0].y + w12 * f1[1].y + w21 * f2[0].y + w22 * f2[1].y
+      );
    }
 
    /*

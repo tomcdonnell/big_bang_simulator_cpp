@@ -32,6 +32,8 @@ The number of particles, their size, gravity, bounciness and speed can be change
 
 If *Wrap edges* is selected, opposite edges of the window are joined, so that a particle leaving through one edge returns through the opposite edge.  Gravity and collisions then act by the shortest route between particles, across the edges or not.
 
+If *Gravity acts in all directions* is also selected, gravity acts by every possible route instead of only the shortest, as if the window were surrounded by endless copies of itself.
+
 The settings apply to both the screensaver and the ordinary program, from the next time each is started.
 
 Each run starts differently.  Unless *Wrap edges* is selected, particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump (or after two minutes), the universe fades out and a new one begins.

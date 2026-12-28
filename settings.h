@@ -26,6 +26,7 @@ namespace bigBang
       REBOUND_COEFF  ,
       SPEED_PERCENT  ,
       WRAP_EDGES     , // 0.0 = false, 1.0 = true.
+      WRAP_GRAVITY   , // 0.0 = false, 1.0 = true.  Has no effect unless WRAP_EDGES is true.
       N_SETTINGS
    };
 }
