@@ -7,7 +7,7 @@
 *              Command line options (as defined by Windows):
 *                 /s          Run as a screensaver, filling every monitor.
 *                 /p <window> Display a preview inside the given window.
-*                 /c          Display settings.
+*                 /c          Display the settings window.
 *              With no options, a screensaver displays its settings, and otherwise the program runs
 *              in an ordinary window.
 *
@@ -18,6 +18,7 @@
 // Includes ////////////////////////////////////////////////////////////////////////////////////////
 
 #include "lib_tom_cpp/vector.h"
+#include "settings.h"
 #include "universe.h"
 
 #include <windows.h>
@@ -45,12 +46,28 @@ namespace
    class view
    {
     public:
-      view(void): window(NULL), deviceContext(NULL), glContext(NULL), metresPerPixel(1.0) {}
+      view(void)
+      :
+      window(NULL)       ,
+      deviceContext(NULL),
+      glContext(NULL)    ,
+      metresPerPixel(1.0),
+      timeStep(loadSetting(SPEED_PERCENT) / 100.0), // 1.0 is normal speed.
+      U
+      (
+         // Make the total gravity independent of the number of particles.
+         loadSetting(GRAVITY) * 100.0 / loadSetting(N_PARTICLES),
+         (int)loadSetting(N_PARTICLES),
+         loadSetting(PARTICLE_RADIUS),
+         loadSetting(REBOUND_COEFF)
+      )
+      {}
 
       HWND     window;
       HDC      deviceContext;
       HGLRC    glContext;
-      double   metresPerPixel;
+      double   metresPerPixel,
+               timeStep;       // Time simulated per frame.
       universe U;
    };
 }
@@ -77,7 +94,6 @@ namespace
    int runInWindow(void);
    int runScreensaver(void);
    int runPreview(HWND parent);
-   int showSettings(HWND parent);
 
    BOOL CALLBACK createViewForMonitor(HMONITOR, HDC, LPRECT, LPARAM);
 
@@ -130,8 +146,8 @@ int main(int argc, char *argv[])
    {
     case 's': return runScreensaver();
     case 'p': return runPreview(parent);
-    case 'c': return showSettings(parent);
-    default : return filenameIsScreensaver()? showSettings(NULL): runInWindow();
+    case 'c': return showSettingsWindow(parent);
+    default : return filenameIsScreensaver()? showSettingsWindow(NULL): runInWindow();
    }
 }
 
@@ -245,22 +261,6 @@ namespace
       if (!createView(WS_CHILD, 0, parent, 0, 0, r.right, r.bottom)) return EXIT_FAILURE;
 
       mainLoop();
-
-      return EXIT_SUCCESS;
-   }
-
-   /*
-    *
-    */
-   int showSettings(HWND parent)
-   {
-      if (!IsWindow(parent)) parent = GetForegroundWindow();
-
-      MessageBoxA
-      (
-         parent, "This screensaver does not have any settings yet.", title,
-         MB_OK | MB_ICONINFORMATION
-      );
 
       return EXIT_SUCCESS;
    }
@@ -415,7 +415,7 @@ namespace
    }
 
    /*
-    * Handle messages until told to quit, meanwhile advancing each universe one step per frame, at a
+    * Handle messages until told to quit, meanwhile advancing each universe once per frame, at a
     * rate independent of the computer's speed.
     */
    void mainLoop(void)
@@ -463,7 +463,7 @@ namespace
 
          for (unsigned int i = 0; i < views.size(); ++i)
          {
-            views[i]->U.simulate(1.0);
+            views[i]->U.simulate(views[i]->timeStep);
             display(*views[i]);
          }
       }

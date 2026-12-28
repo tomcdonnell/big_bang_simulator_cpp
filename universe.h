@@ -45,9 +45,9 @@ namespace bigBang
          const double _G                 =  5.0  ,
          const int    _nParticles        = 100   ,
          const double _particleRadius    =  4.0  ,
+         const double _reboundCoeff      =  0.4  ,
          const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
-         const double _reboundCoeff      =  0.4  ,
          const double _restingSpeed      =  1.0
       )
       :
@@ -68,7 +68,11 @@ namespace bigBang
       void draw(double minRadius);
       void simulate(double timeStep);
 
-      rec2vector getHalfWorldDim(void) const {return halfWorldDim;}
+      rec2vector getHalfWorldDim(void)   const {return halfWorldDim  ;}
+      double     getG(void)              const {return G             ;}
+      int        getNParticles(void)     const {return nParticles    ;}
+      double     getParticleRadius(void) const {return particleRadius;}
+      double     getReboundCoeff(void)   const {return reboundCoeff  ;}
 
     private:
 

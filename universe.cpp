@@ -26,7 +26,7 @@ namespace
 
    const double worldArea = 1920.0 * 1080.0; // (m^2) Area of the visible part of the universe.
 
-   // All durations are in simulation steps (approx. 60 per second).
+   // All durations are in calls to simulate() (approx. 60 per second).
    const int
    fadeInDuration    =   60, // Time taken for a new universe to appear.
    fadeOutDuration   =  120, // Time taken for an old universe to disappear.
@@ -184,11 +184,17 @@ namespace bigBang
     */
    void universe::simulate(double timeStep)
    {
-      moveParticles(timeStep);
-      resolveCollisions();
+      // Large steps would be inaccurate, so divide them into steps no larger than 1.0.
+      const int nSubSteps = std::max(1, (int)ceil(timeStep));
 
-      // The new state of the universe is now legal so we can swap the new and old particle arrays.
-      pVectorOld.swap(pVectorNew);
+      for (int i = 0; i < nSubSteps; ++i)
+      {
+         moveParticles(timeStep / nSubSteps);
+         resolveCollisions();
+
+         // The new state of the universe is now legal so we can swap the new and old arrays.
+         pVectorOld.swap(pVectorNew);
+      }
 
       updateLifeCycle();
    }
