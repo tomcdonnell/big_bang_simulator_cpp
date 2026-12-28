@@ -61,8 +61,8 @@ namespace bigBang
          const double _reboundCoeff      =  0.0  ,
          const bool   _wrapEdges         = false ,
          const bool   _wrapGravity       = false ,
-         const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
+         const double _particleMass      =  1.0  ,
          const double _restingSpeed      =  1.0
       )
       :
@@ -90,6 +90,7 @@ namespace bigBang
       double     getG(void)              const {return G             ;}
       int        getNParticles(void)     const {return nParticles    ;}
       double     getParticleRadius(void) const {return particleRadius;}
+      double     getMaxInitialV(void)    const {return maxInitialV   ;}
       double     getReboundCoeff(void)   const {return reboundCoeff  ;}
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
