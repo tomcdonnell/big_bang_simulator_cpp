@@ -63,9 +63,12 @@ namespace bigBang
       nFadeOutSteps(0)
       {}
 
+      void setShape(double aspectRatio); // Must be called before init().
       void init(void);
       void draw(void);
       void simulate(double timeStep);
+
+      rec2vector getHalfWorldDim(void) const {return halfWorldDim;}
 
     private:
 
@@ -90,12 +93,14 @@ namespace bigBang
                          //   Chosen arbitrarily, but for consistent velocities,
                          //   needs to be inv-proportional to nParticles
                          //   (fewer particles need stronger gravity).
-      particleRadius,    // (m) (see worldDim in "main.cpp")
+      particleRadius,    // (m) (see worldArea in "universe.cpp")
       particleMass  ,    // (kg)
       maxInitialV   ,    // (m/s)
       reboundCoeff  ,    // Fraction of approach speed given to each particle in a collision.
                          //   (1.0 = perfectly elastic, 0.5 = no rebound).
       restingSpeed;      // (m/s) Particles colliding slower than this do not rebound.
+
+      rec2vector halfWorldDim; // (m) Distances from the centre of the window to its edges.
 
       int
       nSteps,        // Number of steps simulated since the last call to init().

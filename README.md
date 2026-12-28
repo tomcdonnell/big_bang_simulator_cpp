@@ -8,7 +8,7 @@ Note also that this is C++ code designed to be run in Windows back in ~2005.
 Building and running under Windows
 ----------------------------------
 
-Requires g++ and FreeGLUT, both of which are supplied with [Strawberry Perl](https://strawberryperl.com).
+Requires g++, which is supplied with [Strawberry Perl](https://strawberryperl.com).
 
     git submodule update --init
     gmake

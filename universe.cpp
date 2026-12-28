@@ -10,24 +10,21 @@
 
 #include "universe.h"
 
-#include <GL/glut.h>
+#include <windows.h>
+
+#include <GL/gl.h>
 
 #include <iostream>
 
 #include <assert.h>
-
-// Global Variable Definitions /////////////////////////////////////////////////////////////////////
-
-namespace bigBang
-{
-   extern rec2vector halfWorldDim; // Defined in main.cpp.
-}
 
 // File Scope Constants and Functions //////////////////////////////////////////////////////////////
 
 namespace
 {
    using namespace bigBang;
+
+   const double worldArea = 1920.0 * 1080.0; // (m^2) Area of the visible part of the universe.
 
    // All durations are in simulation steps (approx. 60 per second).
    const int
@@ -155,8 +152,17 @@ namespace bigBang
 */
       // Both arrays must be valid, since draw() may be called before the first simulate().
       pVectorNew = pVectorOld;
+   }
 
-      glutPostRedisplay();
+   /*
+    * Give the visible part of the universe the same shape as the window (aspectRatio = width /
+    * height), so that particles are always drawn round.
+    * Its area is constant, so the particles fit no matter how small the window is.
+    */
+   void universe::setShape(double aspectRatio)
+   {
+      halfWorldDim.x = sqrt(worldArea * aspectRatio) / 2.0;
+      halfWorldDim.y = sqrt(worldArea / aspectRatio) / 2.0;
    }
 
    /*

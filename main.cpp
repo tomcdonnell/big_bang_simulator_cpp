@@ -12,41 +12,61 @@
 #include "lib_tom_cpp/vector.h"
 #include "universe.h"
 
-#ifdef _WIN32
 #include <windows.h>
-#endif
+#include <mmsystem.h>
 
-#include <GL/glut.h>
+#include <GL/gl.h>
+#include <GL/glu.h>
 
-#include <iostream>
+#include <vector>
 
 #include <stdlib.h>
 #include <time.h>
 
-// Global Variable Definitions /////////////////////////////////////////////////////////////////////
-
-namespace bigBang
-{
-   rec2vector
-   mainWinDim(960, 540),                              // (pixels)
-   worldDim(1920, 1080),                              // (m) Visible part of the universe.
-   halfWorldDim(worldDim.x / 2.0, worldDim.y / 2.0);
-
-   universe U;
-}
-
-// File Scope Function Declarations ////////////////////////////////////////////////////////////////
+// File Scope Type Definitions /////////////////////////////////////////////////////////////////////
 
 namespace
 {
-   const int    msPerFrame = 16;              // Approx. 60 frames per second.
-   const double worldArea  = 1920.0 * 1080.0; // (m^2)
+   using namespace bigBang;
 
-   void display(void);
-   void reshape(int, int);
-   void timer(int);
-   void setupView(void);
+   /*
+    * A window, and the universe that is displayed in it.
+    */
+   class view
+   {
+    public:
+      view(void): window(NULL), deviceContext(NULL), glContext(NULL) {}
+
+      HWND     window;
+      HDC      deviceContext;
+      HGLRC    glContext;
+      universe U;
+   };
+}
+
+// File Scope Variable Definitions and Function Declarations ///////////////////////////////////////
+
+namespace
+{
+   const double msPerFrame  = 1000.0 / 60.0;
+   const char   className[] = "BigBangSimulator",
+                title[]     = "Big Bang Simulator";
+
+   std::vector<view *> views;
+
+   bool createView(DWORD style, DWORD extendedStyle, HWND parent, int x, int y, int w, int h);
+   void destroyView(view *);
+
+   int  choosePixelFormat(HDC);
+   bool initOpenGl(view &);
    void disableVsync(void);
+
+   void mainLoop(void);
+   void display(view &);
+   void reshape(view &, int w, int h);
+   void setupView(const view &);
+
+   LRESULT CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
 }
 
 // Main Function Definition ////////////////////////////////////////////////////////////////////////
@@ -56,107 +76,285 @@ namespace
  */
 int main(int argc, char *argv[])
 {
-   using namespace bigBang;
-
-   // Initialise glut.
-   glutInit(&argc, argv);
-   glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_MULTISAMPLE);
-
-   // Create main window.
-   glutInitWindowSize(mainWinDim.x, mainWinDim.y);
-   glutInitWindowPosition(0, 0);
-   glutCreateWindow("Big Bang Simulator");
-
-   // Register functions for main window.
-   glutDisplayFunc(display);
-   glutReshapeFunc(reshape);
-   glutTimerFunc(msPerFrame, timer, 0);
-
-   disableVsync();
-
    // Make each run different.
    srand((unsigned)time(NULL));
 
-   U.init();
+   // Register the type of window used.
+   WNDCLASSA windowClass = {};
+   windowClass.style         = CS_OWNDC;
+   windowClass.lpfnWndProc   = handleMessage;
+   windowClass.hInstance     = GetModuleHandle(NULL);
+   windowClass.hCursor       = LoadCursor(NULL, IDC_ARROW);
+   windowClass.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+   windowClass.lpszClassName = className;
+   RegisterClassA(&windowClass);
 
-   glutMainLoop();
+   // Find the size of window needed for the area inside its borders to be the size wanted.
+   RECT r = {0, 0, 960, 540};
+   AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
 
-   return 0;
+   if
+   (
+      !createView
+      (
+         WS_OVERLAPPEDWINDOW, 0, NULL,
+         CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top
+      )
+   )
+   {
+      MessageBoxA(NULL, "Could not create an OpenGL window.", title, MB_OK | MB_ICONERROR);
+      return EXIT_FAILURE;
+   }
+
+   mainLoop();
+
+   return EXIT_SUCCESS;
 }
 
 // File Scope Function Definitions /////////////////////////////////////////////////////////////////
 
 namespace
 {
-   using namespace bigBang;
+   /*
+    * Create a window displaying a new universe, and add it to the list of views.
+    * Return false if unsuccessful.
+    */
+   bool createView(DWORD style, DWORD extendedStyle, HWND parent, int x, int y, int w, int h)
+   {
+      view *v = new view;
+
+      v->window = CreateWindowExA
+      (
+         extendedStyle, className, title, style,
+         x, y, w, h, parent, NULL, GetModuleHandle(NULL), NULL
+      );
+
+      if (v->window == NULL || !initOpenGl(*v))
+      {
+         destroyView(v);
+         return false;
+      }
+
+      // From now on, messages concerning the window can be handled.
+      SetWindowLongPtr(v->window, GWLP_USERDATA, (LONG_PTR)v);
+      views.push_back(v);
+
+      RECT r;
+      GetClientRect(v->window, &r);
+      reshape(*v, r.right, r.bottom);
+      v->U.init();
+
+      ShowWindow(v->window, SW_SHOW);
+
+      return true;
+   }
 
    /*
     *
     */
-   void display(void)
+   void destroyView(view *v)
    {
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      if (v->glContext != NULL)
+      {
+         wglMakeCurrent(NULL, NULL);
+         wglDeleteContext(v->glContext);
+      }
 
-      setupView();
+      if (v->window != NULL)
+      {
+         SetWindowLongPtr(v->window, GWLP_USERDATA, 0);
+         DestroyWindow(v->window);
+      }
 
-      U.draw();
-
-      glutSwapBuffers();
+      delete v;
    }
 
    /*
-    * Give the visible world the same shape as the window, so that particles are always drawn round.
-    * Its area is constant, so the particles fit no matter how small the window is.
+    * Return the number of a pixel format having smooth edges (multisampling), or 0 if there is none.
+    * The function that finds one is only available while an OpenGL context exists, and the pixel
+    * format of a window can only be set once, so a temporary window is needed.
     */
-   void reshape(int w, int h)
+   int choosePixelFormat(HDC deviceContext)
    {
-      using namespace bigBang;
+      typedef BOOL (WINAPI *ChooseFormatFunc)(HDC, const int *, const FLOAT *, UINT, int *, UINT *);
 
-      if (w <= 0 || h <= 0) return; // Window has been minimised.
+      // These are defined in "wglext.h", which is not supplied with all compilers.
+      const int attributes[] =
+      {
+         0x2001, GL_TRUE, // WGL_DRAW_TO_WINDOW_ARB
+         0x2010, GL_TRUE, // WGL_SUPPORT_OPENGL_ARB
+         0x2011, GL_TRUE, // WGL_DOUBLE_BUFFER_ARB
+         0x2013, 0x202B , // WGL_PIXEL_TYPE_ARB, WGL_TYPE_RGBA_ARB
+         0x2014, 24     , // WGL_COLOR_BITS_ARB
+         0x2041, 1      , // WGL_SAMPLE_BUFFERS_ARB
+         0x2042, 4      , // WGL_SAMPLES_ARB
+         0
+      };
 
-      mainWinDim.x = w;
-      mainWinDim.y = h;
-      worldDim.x   = sqrt(worldArea * w / h);
-      worldDim.y   = worldArea / worldDim.x;
-      halfWorldDim = worldDim / 2.0;
-      glViewport(0, 0, w, h);
-      glutPostRedisplay();
+      PIXELFORMATDESCRIPTOR p = {};
+      p.nSize      = sizeof(p);
+      p.nVersion   = 1;
+      p.dwFlags    = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+      p.iPixelType = PFD_TYPE_RGBA;
+      p.cColorBits = 24;
+
+      HWND  tempWindow  = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 1, 1, NULL, NULL, NULL, NULL);
+      HDC   tempDevice  = GetDC(tempWindow);
+      SetPixelFormat(tempDevice, ChoosePixelFormat(tempDevice, &p), &p);
+      HGLRC tempContext = wglCreateContext(tempDevice);
+      wglMakeCurrent(tempDevice, tempContext);
+
+      ChooseFormatFunc chooseFormat =
+         (ChooseFormatFunc)wglGetProcAddress("wglChoosePixelFormatARB");
+
+      int  format   = 0;
+      UINT nFormats = 0;
+
+      if
+      (
+         chooseFormat == NULL ||
+         !chooseFormat(deviceContext, attributes, NULL, 1, &format, &nFormats) || nFormats == 0
+      )
+      {
+         format = 0;
+      }
+
+      wglMakeCurrent(NULL, NULL);
+      wglDeleteContext(tempContext);
+      ReleaseDC(tempWindow, tempDevice);
+      DestroyWindow(tempWindow);
+
+      // Fall back to an ordinary pixel format.
+      return (format != 0)? format: ChoosePixelFormat(deviceContext, &p);
    }
 
    /*
-    * Advance the simulation one step per frame, at a rate independent of the computer's speed.
+    * Return false if unsuccessful.
     */
-   void timer(int)
+   bool initOpenGl(view &v)
    {
-      glutTimerFunc(msPerFrame, timer, 0);
+      v.deviceContext = GetDC(v.window);
 
-      U.simulate(1.0);
+      const int             format = choosePixelFormat(v.deviceContext);
+      PIXELFORMATDESCRIPTOR p;
 
-      glutPostRedisplay();
+      DescribePixelFormat(v.deviceContext, format, sizeof(p), &p);
+
+      if (!SetPixelFormat(v.deviceContext, format, &p)) return false;
+
+      v.glContext = wglCreateContext(v.deviceContext);
+
+      if (v.glContext == NULL || !wglMakeCurrent(v.deviceContext, v.glContext)) return false;
+
+      disableVsync();
+
+      return true;
    }
 
    /*
-    * The frame rate is already limited by timer().  Under Windows, some graphics drivers (eg. NVIDIA)
-    * also use an entire CPU core while waiting for vertical sync, so turn vertical sync off.
+    * The frame rate is already limited by mainLoop().  Some graphics drivers (eg. NVIDIA) also use an
+    * entire CPU core while waiting for vertical sync, so turn vertical sync off.
     */
    void disableVsync(void)
    {
-#ifdef _WIN32
       typedef BOOL (WINAPI *SwapIntervalFunc)(int);
 
       SwapIntervalFunc swapInterval = (SwapIntervalFunc)wglGetProcAddress("wglSwapIntervalEXT");
 
       if (swapInterval) swapInterval(0);
-#endif
+   }
+
+   /*
+    * Handle messages until told to quit, meanwhile advancing each universe one step per frame, at a
+    * rate independent of the computer's speed.
+    */
+   void mainLoop(void)
+   {
+      LARGE_INTEGER frequency, now;
+      QueryPerformanceFrequency(&frequency);
+
+      timeBeginPeriod(1); // Make waiting times accurate to 1ms.
+
+      double nextFrameMs = 0.0;
+
+      while (true)
+      {
+         MSG message;
+
+         while (PeekMessage(&message, NULL, 0, 0, PM_REMOVE))
+         {
+            if (message.message == WM_QUIT)
+            {
+               timeEndPeriod(1);
+
+               for (unsigned int i = 0; i < views.size(); ++i) destroyView(views[i]);
+
+               views.clear();
+               return;
+            }
+
+            TranslateMessage(&message);
+            DispatchMessage(&message);
+         }
+
+         QueryPerformanceCounter(&now);
+         const double nowMs = 1000.0 * now.QuadPart / frequency.QuadPart;
+
+         if (nowMs < nextFrameMs)
+         {
+            // Wait until either the next frame is due, or a message arrives.
+            const DWORD waitMs = (DWORD)(nextFrameMs - nowMs) + 1;
+            MsgWaitForMultipleObjects(0, NULL, FALSE, waitMs, QS_ALLINPUT);
+            continue;
+         }
+
+         // If running late, do not try to catch up.
+         nextFrameMs = std::max(nextFrameMs + msPerFrame, nowMs);
+
+         for (unsigned int i = 0; i < views.size(); ++i)
+         {
+            views[i]->U.simulate(1.0);
+            display(*views[i]);
+         }
+      }
+   }
+
+   /*
+    *
+    */
+   void display(view &v)
+   {
+      wglMakeCurrent(v.deviceContext, v.glContext);
+
+      glClear(GL_COLOR_BUFFER_BIT);
+
+      setupView(v);
+
+      v.U.draw();
+
+      SwapBuffers(v.deviceContext);
+   }
+
+   /*
+    *
+    */
+   void reshape(view &v, int w, int h)
+   {
+      if (w <= 0 || h <= 0) return; // Window has been minimised.
+
+      v.U.setShape((double)w / h);
+
+      wglMakeCurrent(v.deviceContext, v.glContext);
+      glViewport(0, 0, w, h);
    }
 
    /*
     * Set up modelview matrix for viewing x-y plane from -tve z direction.
     * The origin is at the centre of the window.
     */
-   void setupView(void)
+   void setupView(const view &v)
    {
-      using namespace bigBang;
+      const rec2vector halfWorldDim = v.U.getHalfWorldDim();
 
       glMatrixMode(GL_PROJECTION);
       glLoadIdentity();
@@ -175,6 +373,38 @@ namespace
          0.0, 0.0,   0.0, // Look at  .
          0.0, 1.0,   0.0  // Up vector.
       );
+   }
+
+   /*
+    * Called by Windows whenever something happens that concerns one of the windows.
+    */
+   LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+   {
+      view *v = (view *)GetWindowLongPtr(window, GWLP_USERDATA);
+
+      if (v == NULL) return DefWindowProc(window, message, wParam, lParam);
+
+      switch (message)
+      {
+       case WM_SIZE:
+         reshape(*v, LOWORD(lParam), HIWORD(lParam));
+         return 0;
+
+       case WM_PAINT:
+         ValidateRect(window, NULL);
+         display(*v);
+         return 0;
+
+       case WM_ERASEBKGND:
+         return 1; // Everything is drawn by display().
+
+       case WM_DESTROY:
+         v->window = NULL;
+         PostQuitMessage(0);
+         return 0;
+      }
+
+      return DefWindowProc(window, message, wParam, lParam);
    }
 }
 
