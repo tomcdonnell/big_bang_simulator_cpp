@@ -20,9 +20,7 @@
 
 namespace bigBang
 {
-   extern rec2vector
-   worldDim,     // Defined in main.cpp.
-   halfWorldDim; // Defined in main.cpp.
+   extern rec2vector halfWorldDim; // Defined in main.cpp.
 }
 
 // File Scope Constants and Functions //////////////////////////////////////////////////////////////
@@ -90,6 +88,7 @@ namespace bigBang
 {
    /*
     * Start a new universe.
+    * All particles start inside the window, but are free to leave it (and to return).
     */
    void universe::init(void)
    {
@@ -109,9 +108,9 @@ namespace bigBang
 
          while (!placed)
          {
-            // Initialise particle positions to random within range [partRadius, max - partRadius].
-            pVectorOld[i].pos.x = random(particleRadius, worldDim.x - particleRadius);
-            pVectorOld[i].pos.y = random(particleRadius, worldDim.y - particleRadius);
+            // Initialise particle positions to random within the window (the origin is its centre).
+            pVectorOld[i].pos.x = random(-1.0, 1.0) * (halfWorldDim.x - particleRadius);
+            pVectorOld[i].pos.y = random(-1.0, 1.0) * (halfWorldDim.y - particleRadius);
 
             placed = true;
 
@@ -131,12 +130,28 @@ namespace bigBang
 
          setRandomColour(pVectorOld[i]);
       }
+
+      // Make the centre of mass stationary and at the centre of the window.  Otherwise the
+      // particles would gradually drift out of view together, as there are no walls to stop them.
+      rec2vector meanPos(0.0, 0.0), meanVel(0.0, 0.0);
+
+      for (i = 0; i < nParticles; ++i)
+      {
+         meanPos += pVectorOld[i].pos / nParticles;
+         meanVel += pVectorOld[i].vel / nParticles;
+      }
+
+      for (i = 0; i < nParticles; ++i)
+      {
+         pVectorOld[i].pos -= meanPos;
+         pVectorOld[i].vel -= meanVel;
+      }
 /*
       // Override with test values.
-      pVectorOld[0].pos = rec2vector(halfWorldDim.x + 50.0,          100.0);
-      pVectorOld[0].vel = rec2vector(                  0.0,            4.0);
-      pVectorOld[1].pos = rec2vector(halfWorldDim.x       , halfWorldDim.y);
-      pVectorOld[1].vel = rec2vector(                  0.0,           -2.0);
+      pVectorOld[0].pos = rec2vector(50.0, -440.0);
+      pVectorOld[0].vel = rec2vector( 0.0,    4.0);
+      pVectorOld[1].pos = rec2vector( 0.0,    0.0);
+      pVectorOld[1].vel = rec2vector( 0.0,   -2.0);
 */
       // Both arrays must be valid, since draw() may be called before the first simulate().
       pVectorNew = pVectorOld;
@@ -161,7 +176,6 @@ namespace bigBang
    void universe::simulate(double timeStep)
    {
       moveParticles(timeStep);
-      bounceParticles();
       resolveCollisions();
 
       // The new state of the universe is now legal so we can swap the new and old particle arrays.
@@ -171,8 +185,8 @@ namespace bigBang
    }
 
    /*
-    * Once all the particles have settled into one clump, or the universe has become too old, fade
-    * out and then start a new universe.
+    * Once all the visible particles have settled into one clump, or the universe has become too old,
+    * fade out and then start a new universe.
     */
    void universe::updateLifeCycle(void)
    {
@@ -187,24 +201,47 @@ namespace bigBang
 
       if (nSteps % clumpTestInterval == 0)
       {
-         nSettledSteps = (allInOneClump())? nSettledSteps + clumpTestInterval: 0;
+         nSettledSteps = (allVisibleInOneClump())? nSettledSteps + clumpTestInterval: 0;
       }
 
       if (nSettledSteps >= settledDuration || nSteps >= maxLifeTime) nFadeOutSteps = 1;
    }
 
    /*
-    * Return true if every particle is connected to every other by a chain of particles that are
-    * touching (or very nearly so).
+    * Return true if any part of the particle is inside the window.
     */
-   bool universe::allInOneClump(void)
+   bool universe::isVisible(const particle &p)
+   {
+      return
+      (
+         fabs(p.pos.x) < halfWorldDim.x + particleRadius &&
+         fabs(p.pos.y) < halfWorldDim.y + particleRadius
+      );
+   }
+
+   /*
+    * Return true if every visible particle is connected to every other by a chain of particles that
+    * are touching (or very nearly so).  Particles outside the window are not required to be in the
+    * clump, since some may have escaped its gravity and will never return.
+    */
+   bool universe::allVisibleInOneClump(void)
    {
       const double maxDistance = 2.2 * particleRadius;
 
-      // Starting with particle 0, repeatedly add the neighbours of the particles found so far.
       std::vector<bool>         found(nParticles, false);
-      std::vector<unsigned int> clump(1, 0);
-      found[0] = true;
+      std::vector<unsigned int> clump;
+
+      // Start with the first visible particle.
+      for (unsigned int i = 0; i < nParticles && clump.empty(); ++i)
+      {
+         if (isVisible(pVectorOld[i]))
+         {
+            found[i] = true;
+            clump.push_back(i);
+         }
+      }
+
+      // Repeatedly add the neighbours of the particles found so far.
 
       for (unsigned int i = 0; i < clump.size(); ++i)
       {
@@ -218,7 +255,12 @@ namespace bigBang
          }
       }
 
-      return clump.size() == nParticles;
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         if (!found[i] && isVisible(pVectorOld[i])) return false;
+      }
+
+      return true;
    }
 
    /*
@@ -320,8 +362,8 @@ namespace bigBang
 
    /*
     * Resolve all overlaps between particles in the NEW array.
-    * Separating one pair may push a particle into another (or into a wall), so several passes are
-    * made.  Any small overlap remaining after the last pass is dealt with in the next time step.
+    * Separating one pair may push a particle into another, so several passes are made.
+    * Any small overlap remaining after the last pass is dealt with in the next time step.
     */
    void universe::resolveCollisions(void)
    {
@@ -344,8 +386,6 @@ namespace bigBang
          }
 
          if (!overlapFound) break;
-
-         bounceParticles();
       }
    }
 

@@ -29,7 +29,7 @@ namespace bigBang
 {
    rec2vector
    mainWinDim(960, 540),                              // (pixels)
-   worldDim(1920, 1080),                              // (m) Has same shape as main window.
+   worldDim(1920, 1080),                              // (m) Visible part of the universe.
    halfWorldDim(worldDim.x / 2.0, worldDim.y / 2.0);
 
    universe U;
@@ -105,8 +105,8 @@ namespace
    }
 
    /*
-    * Give the world the same shape as the window, so that particles are always drawn round.
-    * The area of the world is constant, so the particles fit no matter how small the window is.
+    * Give the visible world the same shape as the window, so that particles are always drawn round.
+    * Its area is constant, so the particles fit no matter how small the window is.
     */
    void reshape(int w, int h)
    {
@@ -152,6 +152,7 @@ namespace
 
    /*
     * Set up modelview matrix for viewing x-y plane from -tve z direction.
+    * The origin is at the centre of the window.
     */
    void setupView(void)
    {
@@ -170,9 +171,9 @@ namespace
       glLoadIdentity();
       gluLookAt
       (
-         halfWorldDim.x, halfWorldDim.y, 100.0, // Look from.
-         halfWorldDim.x, halfWorldDim.y,   0.0, // Look at  .
-         0.0           ,            1.0,   0.0  // Up vector.
+         0.0, 0.0, 100.0, // Look from.
+         0.0, 0.0,   0.0, // Look at  .
+         0.0, 1.0,   0.0  // Up vector.
       );
    }
 }

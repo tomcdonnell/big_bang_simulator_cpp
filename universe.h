@@ -74,15 +74,13 @@ namespace bigBang
 
       void moveParticles(const double &timeStep);
 
-      inline void bounceParticles(void);
-      inline void   wrapParticles(void);
-
       void supportTouchingParticles(const double &timeStep);
       void resolveCollisions(void);
       void collideParticles(particle &, particle &);
 
       void   updateLifeCycle(void);
-      bool   allInOneClump(void);
+      bool   isVisible(const particle &);
+      bool   allVisibleInOneClump(void);
       double brightness(void);
 
       const unsigned int nParticles;
@@ -101,7 +99,7 @@ namespace bigBang
 
       int
       nSteps,        // Number of steps simulated since the last call to init().
-      nSettledSteps, // Number of steps for which all particles have been in one clump.
+      nSettledSteps, // Number of steps for which all visible particles have been in one clump.
       nFadeOutSteps; // Number of steps since fading out began (0 if not fading out).
 
       std::vector<particle>
@@ -128,63 +126,12 @@ namespace bigBang
       pol2vector f = convToPol(p2.pos - p1.pos);
 
       // Particles cannot be closer than touching, so limit r to prevent enormous forces should
-      // they overlap (eg. when the window is made too small to contain them all).
+      // they overlap slightly.
       const double r = std::max(f.getR(), 2.0 * particleRadius);
 
       f.setR((G * 2.0 * particleMass) / pow(r, 2.0));
 
       return f;
-   }
-
-   extern rec2vector worldDim; // defined in "main.cpp"
-
-   /*
-    * If particles positions are outside world boundaries,
-    * Calculate new positions mirrored about the border line(s) that was(were) exceeded.
-    * (result is particles bounce off walls)
-    */
-   inline void universe::bounceParticles(void)
-   {
-      for (unsigned int i = 0; i < nParticles; ++i)
-      {
-         const double &r = particleRadius;
-         rec2vector   &p = pVectorNew[i].pos,
-                      &v = pVectorNew[i].vel;
-
-         // Bounce x coordinate and velocity.
-              if (p.x > worldDim.x - r) {p.x = 2.0 * (worldDim.x - r) - p.x; v.x = -fabs(v.x);}
-         else if (p.x <              r) {p.x = 2.0 *               r  - p.x; v.x =  fabs(v.x);}
-
-         // Bounce y coordinate and velocity.
-              if (p.y > worldDim.y - r) {p.y = 2.0 * (worldDim.y - r) - p.y; v.y = -fabs(v.y);}
-         else if (p.y <              r) {p.y = 2.0 *               r  - p.y; v.y =  fabs(v.y);}
-
-         // Particles may be far outside the boundaries if the window has been made smaller.
-         p.x = std::max(r, std::min(p.x, worldDim.x - r));
-         p.y = std::max(r, std::min(p.y, worldDim.y - r));
-      }
-   }
-
-   /*
-    * Alternative to bounce().
-    * If particles positions are outside world boundaries,
-    * Calculate new positions by wrapping coordinates through opposite walls.
-    * (result is particles disappear through one wall, and reappear at the opposite one)
-    */
-   inline void universe::wrapParticles(void)
-   {
-      for (unsigned int i = 0; i < nParticles; ++i)
-      {
-         rec2vector   &p = pVectorNew[i].pos;
-
-         // Wrap x coordinate.
-              if (p.x > worldDim.x) p.x -= worldDim.x;
-         else if (p.x <        0.0) p.x += worldDim.x;
-
-         // Wrap y coordinate.
-              if (p.y > worldDim.y) p.y -= worldDim.y;
-         else if (p.y <        0.0) p.y += worldDim.y;
-      }
    }
 
    /*

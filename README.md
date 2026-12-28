@@ -14,6 +14,6 @@ Requires g++ and FreeGLUT, both of which are supplied with [Strawberry Perl](htt
     gmake
     .\big_bang_simulator.exe
 
-Each run starts differently.  Once all the particles have settled into one clump (or after two minutes), the universe fades out and a new one begins.
+Each run starts differently.  Particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump (or after two minutes), the universe fades out and a new one begins.
 
 The number of particles, gravity strength etc. are set by the default values in the `universe` constructor in `universe.h`.
