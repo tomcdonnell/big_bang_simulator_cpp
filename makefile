@@ -2,6 +2,7 @@
 
 # Link the C++ runtime statically, so that the program needs no DLLs except those supplied with
 # Windows.  The option -mwindows prevents a console window from being opened.
+# The option -fopenmp allows calculations to be shared between processor cores.
 TARGET      = big_bang_simulator.exe
 SCREENSAVER = $(TARGET:.exe=.scr)
 LIBS        = -static -mwindows -lglu32 -lopengl32 -lgdi32 -lwinmm -lcomctl32
@@ -13,7 +14,7 @@ HEADERS = settings.h settings_ids.h universe.h lib_tom_cpp/vector.h lib_tom_cpp/
 all: $(TARGET) $(SCREENSAVER)
 
 $(TARGET) $(SCREENSAVER): $(SOURCES) $(HEADERS) settings_rc.o
-	g++ -Wall -O2 -o $@ $(SOURCES) settings_rc.o $(LIBS)
+	g++ -Wall -O2 -fopenmp -o $@ $(SOURCES) settings_rc.o $(LIBS)
 
 # The option --use-temp-file avoids relying on the environment variable COMSPEC being correct.
 settings_rc.o: settings.rc settings_ids.h

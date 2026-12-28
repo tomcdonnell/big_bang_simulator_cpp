@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <utility>
 #include <vector>
 
 // Class Definitions ///////////////////////////////////////////////////////////////////////////////
@@ -28,6 +29,18 @@ namespace bigBang
     public:
       rec2vector pos, vel;
       float      red, green, blue; // Range [0.0, 1.0].
+   };
+
+   /*
+    * Two particles that are touching, or very nearly so.
+    */
+   class contact
+   {
+    public:
+      unsigned int i, j;             // The particles.
+      rec2vector   unit;             // Unit vector in the direction from i to j.
+      double       maxApproachSpeed; // Speed at which they will just touch at the end of the step.
+      double       push;             // Change in speed given to each particle to keep them apart.
    };
 
    /*
@@ -45,7 +58,7 @@ namespace bigBang
          const double _G                 =  5.0  ,
          const int    _nParticles        = 100   ,
          const double _particleRadius    =  4.0  ,
-         const double _reboundCoeff      =  0.4  ,
+         const double _reboundCoeff      =  0.5  ,
          const bool   _wrapEdges         = false ,
          const double _particleMass      =  1.0  ,
          const double _maxInitialV       =  1.0  ,
@@ -62,7 +75,8 @@ namespace bigBang
       wrapEdges(_wrapEdges)          ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
-      nFadeOutSteps(0)
+      nFadeOutSteps(0)               ,
+      contactsTimeStep(0.0)
       {}
 
       void setShape(double aspectRatio); // Must be called before init().
@@ -81,10 +95,14 @@ namespace bigBang
 
       inline void                     wrap(rec2vector &) const;
       inline rec2vector       displacement(const particle &, const particle &) const;
-      inline pol2vector             gravForce(const particle &, const particle &);
+      inline rec2vector             gravForce(const rec2vector &displacement);
       inline bool       detectParticleOverlap(const particle &, const particle &);
 
+      int  nSubStepsNeeded(double timeStep);
       void moveParticles(const double &timeStep);
+
+      void findClosePairs(const std::vector<particle> &);
+      bool hasMovedFar(unsigned int i);
 
       void supportTouchingParticles(const double &timeStep);
       void resolveCollisions(void);
@@ -107,7 +125,8 @@ namespace bigBang
       particleMass  ,    // (kg)
       maxInitialV   ,    // (m/s)
       reboundCoeff  ,    // Fraction of approach speed given to each particle in a collision.
-                         //   (1.0 = perfectly elastic, 0.5 = no rebound).
+                         //   (1.0 = perfectly elastic, 0.5 = no rebound).  Must not be less than
+                         //   0.5, or particles would continue to approach after colliding.
       restingSpeed;      // (m/s) Particles colliding slower than this do not rebound.
 
       const bool wrapEdges; // If true, opposite edges of the window are joined, so that a particle
@@ -125,6 +144,16 @@ namespace bigBang
       pVectorOld, // Old array is always in consistent state (ie. no overlap).
       pVectorNew; // New array is used during simulation to ensure that all inconsistencies are
                   // removed before old becomes new and vice-versa.
+
+      // Pairs of particles (i, j) where i < j, in ascending order, that are close enough together
+      // that they might touch.  All other pairs can be ignored when dealing with contacts, for as
+      // long as no particle has moved far from its position when the pairs were found.
+      std::vector<std::pair<unsigned int, unsigned int> > closePairs;
+      std::vector<rec2vector>                             closePairsPos;
+
+      // Contacts supported in the previous time step, in ascending order of (i, j).
+      std::vector<contact> contacts;
+      double               contactsTimeStep;
    };
 }
 
@@ -152,31 +181,42 @@ namespace bigBang
    /*
     * Return the vector from p1 to p2.
     * All calculations involving the distance between particles must use this function.
+    * Particles are never more than slightly outside the window if wrapEdges is true, so one width
+    * and height is the most that need be added.  (This is much faster than calling wrap().)
     */
    inline rec2vector universe::displacement(const particle &p1, const particle &p2) const
    {
       rec2vector d = p2.pos - p1.pos;
 
-      if (wrapEdges) wrap(d);
+      if (wrapEdges)
+      {
+              if (d.x >  halfWorldDim.x) d.x -= 2.0 * halfWorldDim.x;
+         else if (d.x < -halfWorldDim.x) d.x += 2.0 * halfWorldDim.x;
+
+              if (d.y >  halfWorldDim.y) d.y -= 2.0 * halfWorldDim.y;
+         else if (d.y < -halfWorldDim.y) d.y += 2.0 * halfWorldDim.y;
+      }
 
       return d;
    }
 
    /*
-    * Calculate the gravitational force on p1 due to the
-    * gravitational field interaction between p1 and p2.
+    * Calculate the gravitational force on a particle due to the gravitational field interaction
+    * between it and another particle, given the vector from the first particle to the second.
+    * The force on the second particle is equal and opposite.
     */
-   inline pol2vector universe::gravForce(const particle &p1, const particle &p2)
+   inline rec2vector universe::gravForce(const rec2vector &displacement)
    {
-      pol2vector f = convToPol(displacement(p1, p2));
+      const double d = magnitude(displacement);
+
+      if (d == 0.0) return rec2vector(0.0, 0.0); // There is no direction in which to act.
 
       // Particles cannot be closer than touching, so limit r to prevent enormous forces should
       // they overlap slightly.
-      const double r = std::max(f.getR(), 2.0 * particleRadius);
+      const double r = std::max(d, 2.0 * particleRadius);
 
-      f.setR((G * 2.0 * particleMass) / pow(r, 2.0));
-
-      return f;
+      // The magnitude of the force is (G * 2.0 * particleMass) / (r * r).
+      return displacement * ((G * 2.0 * particleMass) / (r * r * d));
    }
 
    /*
