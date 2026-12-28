@@ -17,6 +17,7 @@
 #include <iostream>
 
 #include <assert.h>
+#include <omp.h>
 
 // File Scope Constants and Functions //////////////////////////////////////////////////////////////
 
@@ -33,6 +34,10 @@ namespace
    settledDuration   =  300, // Time for which to show a universe after it has become one clump.
    maxLifeTime       = 7200, // Time after which to start again even if not settled.
    clumpTestInterval =   30; // Time between tests for having become one clump.
+
+   const int
+   maxThreads             =   4, // Using more than this gives no further improvement in speed.
+   minParticlesForThreads = 200; // With fewer than this, starting the threads is not worthwhile.
 
    /*
     * Set the colour of the particle to a random hue.
@@ -155,6 +160,8 @@ namespace bigBang
 */
       // Both arrays must be valid, since draw() may be called before the first simulate().
       pVectorNew = pVectorOld;
+
+      findClosePairs(pVectorOld);
    }
 
    /*
@@ -178,6 +185,8 @@ namespace bigBang
          pVectorOld[i].pos.x *= halfWorldDim.x / oldHalfWorldDim.x;
          pVectorOld[i].pos.y *= halfWorldDim.y / oldHalfWorldDim.y;
       }
+
+      if (!pVectorOld.empty()) findClosePairs(pVectorOld);
    }
 
    /*
@@ -371,16 +380,23 @@ namespace bigBang
 
       std::vector<rec2vector> forces(nParticles, rec2vector(0.0, 0.0));
 
-      // Sum forces between each pair of particles.
-      for (unsigned int i = 0; i < nParticles; ++i)
-      {
-         for (unsigned int j = i + 1; j < nParticles; ++j)
-         {
-            const rec2vector f = gravForce(displacement(pVectorOld[i], pVectorOld[j]));
+      // Sum the forces on each particle.  The particles are shared between several threads, each of
+      // which must change only the forces on its own particles.  Therefore the force between each
+      // pair is calculated twice, once for each particle.  The result does not depend on nThreads.
+      const int n        = nParticles,
+                nThreads = (n < minParticlesForThreads)? 1: std::min(maxThreads, omp_get_num_procs());
 
-            forces[i] += f;
-            forces[j] -= f;
+      #pragma omp parallel for schedule(static) num_threads(nThreads)
+      for (int i = 0; i < n; ++i)
+      {
+         rec2vector sum(0.0, 0.0);
+
+         for (int j = 0; j < n; ++j)
+         {
+            if (j != i) sum += gravForce(displacement(pVectorOld[i], pVectorOld[j]));
          }
+
+         forces[i] = sum;
       }
 
       // Set new velocities.
@@ -389,7 +405,6 @@ namespace bigBang
          pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / particleMass) * timeStep;
       }
 
-      findClosePairs(pVectorOld);
       supportTouchingParticles(timeStep);
 
       // Set new positions.
@@ -401,6 +416,7 @@ namespace bigBang
 
    /*
     * Find all the pairs of particles that might touch before any particle has moved far.
+    * This is slow, so the same pairs are used for several time steps if possible.
     */
    void universe::findClosePairs(const std::vector<particle> &particles)
    {
@@ -430,7 +446,8 @@ namespace bigBang
 
    /*
     * Return true if particle i in the NEW array has moved so far since findClosePairs() was called
-    * that it might touch a particle with which it is not paired.
+    * that it might touch a particle with which it is not paired.  (Also returns true if it has since
+    * been wrapped to the opposite edge.  In that case finding the pairs again is merely unnecessary.)
     */
    bool universe::hasMovedFar(unsigned int i)
    {
