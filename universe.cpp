@@ -167,12 +167,15 @@ namespace bigBang
 
    /*
     * Draw universe in new position.
+    * Particles smaller than minRadius are drawn at that size, so that they can always be seen.
     */
-   void universe::draw(void)
+   void universe::draw(double minRadius)
    {
+      const double radius = std::max(particleRadius, minRadius);
+
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         drawBall(pVectorOld[i], particleRadius, brightness());
+         drawBall(pVectorOld[i], radius, brightness());
       }
    }
 

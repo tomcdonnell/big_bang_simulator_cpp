@@ -3,6 +3,14 @@
 * "main.cpp" - Main file of the 'Big Bang' program.
 *              Contains the main() function plus initialisation and event handling functions.
 *
+*              The program is also a Windows screensaver when its filename ends with ".scr".
+*              Command line options (as defined by Windows):
+*                 /s          Run as a screensaver, filling every monitor.
+*                 /p <window> Display a preview inside the given window.
+*                 /c          Display settings.
+*              With no options, a screensaver displays its settings, and otherwise the program runs
+*              in an ordinary window.
+*
 *     Author - Tom McDonnell 2004
 *
 \**************************************************************************************************/
@@ -13,6 +21,7 @@
 #include "universe.h"
 
 #include <windows.h>
+#include <windowsx.h>
 #include <mmsystem.h>
 
 #include <GL/gl.h>
@@ -20,6 +29,7 @@
 
 #include <vector>
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <time.h>
 
@@ -35,11 +45,12 @@ namespace
    class view
    {
     public:
-      view(void): window(NULL), deviceContext(NULL), glContext(NULL) {}
+      view(void): window(NULL), deviceContext(NULL), glContext(NULL), metresPerPixel(1.0) {}
 
       HWND     window;
       HDC      deviceContext;
       HGLRC    glContext;
+      double   metresPerPixel;
       universe U;
    };
 }
@@ -52,7 +63,23 @@ namespace
    const char   className[] = "BigBangSimulator",
                 title[]     = "Big Bang Simulator";
 
+   const int maxMouseMovement = 10; // (pixels) Movement needed to end the screensaver.
+
    std::vector<view *> views;
+
+   bool  isScreensaver = false; // True if filling every monitor, and any input should end the program.
+   POINT initialMousePos;       // (used only if isScreensaver)
+
+   void useFullResolution(void);
+   bool filenameIsScreensaver(void);
+   int  reportError(void);
+
+   int runInWindow(void);
+   int runScreensaver(void);
+   int runPreview(HWND parent);
+   int showSettings(HWND parent);
+
+   BOOL CALLBACK createViewForMonitor(HMONITOR, HDC, LPRECT, LPARAM);
 
    bool createView(DWORD style, DWORD extendedStyle, HWND parent, int x, int y, int w, int h);
    void destroyView(view *);
@@ -66,6 +93,7 @@ namespace
    void reshape(view &, int w, int h);
    void setupView(const view &);
 
+   bool             shouldEndScreensaver(HWND, UINT, WPARAM, LPARAM);
    LRESULT CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
 }
 
@@ -89,32 +117,154 @@ int main(int argc, char *argv[])
    windowClass.lpszClassName = className;
    RegisterClassA(&windowClass);
 
-   // Find the size of window needed for the area inside its borders to be the size wanted.
-   RECT r = {0, 0, 960, 540};
-   AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+   useFullResolution();
 
-   if
-   (
-      !createView
-      (
-         WS_OVERLAPPEDWINDOW, 0, NULL,
-         CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top
-      )
-   )
+   // Options may be upper or lower case, begin with '/' or '-', and have a window number either as
+   // the next argument or after a colon (eg. "/p 1234", "/c:1234").
+   const char *option = (argc > 1)? argv[1]: "";
+   const char  letter = (option[0] == '/' || option[0] == '-')? tolower(option[1]): '\0';
+   const char *number = (letter != '\0' && option[2] == ':')? option + 3: (argc > 2)? argv[2]: "0";
+   const HWND  parent = (HWND)(UINT_PTR)_strtoui64(number, NULL, 10);
+
+   switch (letter)
    {
-      MessageBoxA(NULL, "Could not create an OpenGL window.", title, MB_OK | MB_ICONERROR);
-      return EXIT_FAILURE;
+    case 's': return runScreensaver();
+    case 'p': return runPreview(parent);
+    case 'c': return showSettings(parent);
+    default : return filenameIsScreensaver()? showSettings(NULL): runInWindow();
    }
-
-   mainLoop();
-
-   return EXIT_SUCCESS;
 }
 
 // File Scope Function Definitions /////////////////////////////////////////////////////////////////
 
 namespace
 {
+   /*
+    * Use the full resolution of the monitors, even if Windows is set to enlarge text etc.
+    * The function that does this is missing from the libraries supplied with some compilers.
+    */
+   void useFullResolution(void)
+   {
+      typedef BOOL (WINAPI *SetAwareFunc)(void);
+
+      SetAwareFunc setAware =
+         (SetAwareFunc)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDPIAware");
+
+      if (setAware) setAware();
+   }
+
+   /*
+    *
+    */
+   bool filenameIsScreensaver(void)
+   {
+      char      filename[MAX_PATH] = "";
+      const int length             = GetModuleFileNameA(NULL, filename, MAX_PATH);
+
+      return length > 4 && lstrcmpiA(filename + length - 4, ".scr") == 0;
+   }
+
+   /*
+    *
+    */
+   int reportError(void)
+   {
+      MessageBoxA(NULL, "Could not create an OpenGL window.", title, MB_OK | MB_ICONERROR);
+      return EXIT_FAILURE;
+   }
+
+   /*
+    *
+    */
+   int runInWindow(void)
+   {
+      const DWORD style = WS_OVERLAPPEDWINDOW;
+
+      // Find the size of window needed for the area inside its borders to be the size wanted.
+      RECT r = {0, 0, 960, 540};
+      AdjustWindowRect(&r, style, FALSE);
+
+      const int w = r.right  - r.left,
+                h = r.bottom - r.top;
+
+      if (!createView(style, 0, NULL, CW_USEDEFAULT, CW_USEDEFAULT, w, h)) return reportError();
+
+      mainLoop();
+
+      return EXIT_SUCCESS;
+   }
+
+   /*
+    * Fill each monitor with a different universe, until there is any keyboard or mouse input.
+    */
+   int runScreensaver(void)
+   {
+      isScreensaver = true;
+      GetCursorPos(&initialMousePos);
+
+      EnumDisplayMonitors(NULL, NULL, createViewForMonitor, 0);
+
+      // Do not report an error, as nobody may be there to close the message.
+      if (views.empty()) return EXIT_FAILURE;
+
+      ShowCursor(FALSE);
+      SetForegroundWindow(views[0]->window);
+
+      mainLoop();
+
+      return EXIT_SUCCESS;
+   }
+
+   /*
+    * Called by Windows once for each monitor.
+    * The window is made one pixel taller than the monitor because some graphics drivers (eg. NVIDIA)
+    * take exclusive control of the monitor if an OpenGL window fits it exactly, which can cause
+    * flickering and tearing, and prevents the screen from being captured.
+    */
+   BOOL CALLBACK createViewForMonitor(HMONITOR, HDC, LPRECT r, LPARAM)
+   {
+      createView
+      (
+         WS_POPUP, WS_EX_TOPMOST | WS_EX_TOOLWINDOW, NULL,
+         r->left, r->top, r->right - r->left, r->bottom - r->top + 1
+      );
+
+      return TRUE; // Continue with the next monitor.
+   }
+
+   /*
+    * Fill the window supplied (the picture of a monitor in the Windows screensaver settings).
+    * The program ends when Windows destroys that window, which also destroys the window inside it.
+    */
+   int runPreview(HWND parent)
+   {
+      RECT r;
+
+      if (!GetClientRect(parent, &r)) return EXIT_FAILURE;
+
+      if (!createView(WS_CHILD, 0, parent, 0, 0, r.right, r.bottom)) return EXIT_FAILURE;
+
+      mainLoop();
+
+      return EXIT_SUCCESS;
+   }
+
+   /*
+    *
+    */
+   int showSettings(HWND parent)
+   {
+      if (!IsWindow(parent)) parent = GetForegroundWindow();
+
+      MessageBoxA
+      (
+         parent, "This screensaver does not have any settings yet.", title,
+         MB_OK | MB_ICONINFORMATION
+      );
+
+      return EXIT_SUCCESS;
+   }
+
    /*
     * Create a window displaying a new universe, and add it to the list of views.
     * Return false if unsuccessful.
@@ -330,7 +480,7 @@ namespace
 
       setupView(v);
 
-      v.U.draw();
+      v.U.draw(v.metresPerPixel); // Radius of at least one pixel.
 
       SwapBuffers(v.deviceContext);
    }
@@ -343,6 +493,7 @@ namespace
       if (w <= 0 || h <= 0) return; // Window has been minimised.
 
       v.U.setShape((double)w / h);
+      v.metresPerPixel = 2.0 * v.U.getHalfWorldDim().x / w;
 
       wglMakeCurrent(v.deviceContext, v.glContext);
       glViewport(0, 0, w, h);
@@ -376,6 +527,42 @@ namespace
    }
 
    /*
+    * Return true if the message is keyboard or mouse input, or another program has been activated.
+    */
+   bool shouldEndScreensaver(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+   {
+      switch (message)
+      {
+       case WM_KEYDOWN:
+       case WM_SYSKEYDOWN:
+       case WM_LBUTTONDOWN:
+       case WM_RBUTTONDOWN:
+       case WM_MBUTTONDOWN:
+       case WM_XBUTTONDOWN:
+       case WM_MOUSEWHEEL:
+         return true;
+
+       case WM_ACTIVATEAPP:
+         return wParam == FALSE;
+
+       case WM_MOUSEMOVE:
+       {
+         // Windows sends this message when a window appears, even if the mouse has not been moved.
+         POINT p = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+         ClientToScreen(window, &p);
+
+         return
+         (
+            abs(p.x - initialMousePos.x) > maxMouseMovement ||
+            abs(p.y - initialMousePos.y) > maxMouseMovement
+         );
+       }
+      }
+
+      return false;
+   }
+
+   /*
     * Called by Windows whenever something happens that concerns one of the windows.
     */
    LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
@@ -383,6 +570,12 @@ namespace
       view *v = (view *)GetWindowLongPtr(window, GWLP_USERDATA);
 
       if (v == NULL) return DefWindowProc(window, message, wParam, lParam);
+
+      if (isScreensaver && shouldEndScreensaver(window, message, wParam, lParam))
+      {
+         PostQuitMessage(0);
+         return 0;
+      }
 
       switch (message)
       {
@@ -397,6 +590,11 @@ namespace
 
        case WM_ERASEBKGND:
          return 1; // Everything is drawn by display().
+
+       case WM_SYSCOMMAND:
+         // Prevent Windows from starting a second copy of the screensaver.
+         if (isScreensaver && (wParam & 0xFFF0) == SC_SCREENSAVE) return 0;
+         break;
 
        case WM_DESTROY:
          v->window = NULL;

@@ -65,7 +65,7 @@ namespace bigBang
 
       void setShape(double aspectRatio); // Must be called before init().
       void init(void);
-      void draw(void);
+      void draw(double minRadius);
       void simulate(double timeStep);
 
       rec2vector getHalfWorldDim(void) const {return halfWorldDim;}
