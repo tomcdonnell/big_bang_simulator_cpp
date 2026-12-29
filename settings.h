@@ -25,6 +25,7 @@ namespace bigBang
       MAX_INITIAL_V  , // Greatest initial velocity in each of the x and y directions.
       INITIAL_ROTATION, // Percentage of the rate that would balance gravity.
       CENTRAL_MASS   , // Multiple of the total mass of the other particles.
+      GAS_DRAG       , // (g/s) See universe::gasDrag.
       GRAVITY        , // Value of G if the total mass is 100 kg (see universe::G).
       REBOUND_COEFF  ,
       SPEED_PERCENT  ,
