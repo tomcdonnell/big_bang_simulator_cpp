@@ -170,6 +170,7 @@ namespace bigBang
 
       contacts.clear();
       findClosePairs(pVectorOld);
+      findForces();
    }
 
    /*
@@ -354,6 +355,7 @@ namespace bigBang
     * The smaller steps must be no larger than 1.0, and must be small enough that the fastest particle
     * moves no more than a quarter of its diameter.  Otherwise fast particles would be deep inside
     * each other, or would even have passed through each other, before their collision was detected.
+    * The same limit applies to the distance that gravity could move a particle from rest.
     */
    int universe::nSubStepsNeeded(double timeStep)
    {
@@ -366,7 +368,9 @@ namespace bigBang
 
       const double maxDistance = particleRadius / 2.0;
 
-      return std::max(1, (int)ceil(timeStep * std::max(1.0, maxSpeed / maxDistance)));
+      const double rate = std::max(maxSpeed / maxDistance, sqrt(maxForce / particleMass / maxDistance));
+
+      return std::max(1, (int)ceil(timeStep * std::max(1.0, rate)));
    }
 
    /*
@@ -462,17 +466,11 @@ namespace bigBang
    }
 
    /*
-    * Calculate new position and velocity for all particles,
-    * resulting from their acceleration due to the gravitational
-    * force between them and all other particles over the small period timeStep.
-    * Data from the OLD array is used to produce new data for particle i in the NEW array.
-    * This may result in overlap, as collisions are not detected here.
+    * Calculate the gravitational force on each particle in the OLD array.
     */
-   void universe::moveParticles(const double &timeStep)
+   void universe::findForces(void)
    {
-      assert(timeStep >= 0.0);
-
-      std::vector<rec2vector> forces(nParticles, rec2vector(0.0, 0.0));
+      forces.resize(nParticles);
 
       // Sum the forces on each particle.  The particles are shared between several threads, each of
       // which must change only the forces on its own particles.  Therefore the force between each
@@ -498,6 +496,27 @@ namespace bigBang
 
          forces[i] = sum;
       }
+
+      maxForce = 0.0;
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         maxForce = std::max(maxForce, magnitude(forces[i]));
+      }
+   }
+
+   /*
+    * Calculate new position and velocity for all particles,
+    * resulting from their acceleration due to the gravitational
+    * force between them and all other particles over the small period timeStep.
+    * Data from the OLD array is used to produce new data for particle i in the NEW array.
+    * This may result in overlap, as collisions are not detected here.
+    */
+   void universe::moveParticles(const double &timeStep)
+   {
+      assert(timeStep >= 0.0);
+
+      findForces();
 
       // Set new velocities.
       for (unsigned int i = 0; i < nParticles; ++i)
@@ -595,7 +614,9 @@ namespace bigBang
          c.push             = 0.0;
 
          // Faster approaches are real collisions, and are left for resolveCollisions().
-         if (vectDotProduct(pVectorNew[c.i].vel - pVectorNew[c.j].vel, c.unit) >= restingSpeed)
+         // The OLD velocities must be used, since strong gravity can make even resting particles
+         // approach each other faster than this in the NEW array.
+         if (vectDotProduct(pVectorOld[c.i].vel - pVectorOld[c.j].vel, c.unit) >= restingSpeed)
          {
             continue;
          }
