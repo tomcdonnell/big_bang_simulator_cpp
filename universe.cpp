@@ -130,6 +130,7 @@ namespace bigBang
       nSteps        = 0;
       nSettledSteps = 0;
       nFadeOutSteps = 0;
+      gasLeft       = 1.0;
 
       pVectorOld.resize(nParticles);
       pVectorNew.resize(nParticles);
@@ -707,7 +708,12 @@ namespace bigBang
          pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / pVectorOld[i].mass) * timeStep;
       }
 
-      if (gasDrag > 0.0 && centralMass > 0.0 && !wrapEdges) applyGasDrag(timeStep);
+      if (gasDrag > 0.0 && centralMass > 0.0 && !wrapEdges)
+      {
+         applyGasDrag(timeStep);
+
+         if (gasHalfLife > 0.0) gasLeft *= pow(0.5, timeStep / gasHalfLife);
+      }
 
       // If accretion is true, particles that would rest against each other instead overlap.
       if (!accretion) supportTouchingParticles(timeStep);
@@ -766,7 +772,7 @@ namespace bigBang
 
          // The relative velocity decreases exponentially with time.
          const double     area     = (p.radius * p.radius) / (particleRadius * particleRadius),
-                          fraction = 1.0 - exp(-gasDrag * area / p.mass * timeStep);
+                          fraction = 1.0 - exp(-gasDrag * gasLeft * area / p.mass * timeStep);
          const rec2vector change   = fraction * (gasVel - pVectorNew[i].vel);
 
          pVectorNew[i].vel += change;
