@@ -140,7 +140,9 @@ namespace bigBang
       bool hasMovedFar(unsigned int i);
 
       double radiusOfMass(double mass) const;
-      void   mergeTouchingParticles(void);
+      void   mergeParticles(void);
+      bool   canOverlap(unsigned int i, unsigned int j);
+      bool   overlappedEntirely(unsigned int i, unsigned int j);
       void   absorbParticle(particle &, const particle &);
       void   removeParticles(const std::vector<bool> &absorbed);
 
@@ -150,7 +152,7 @@ namespace bigBang
 
       void   updateLifeCycle(void);
       void   drawParticle(const particle &, double radius);
-      void   drawMass(const particle &, double metresPerPixel);
+      void   drawMass(const particle &, bool isCentral, double metresPerPixel);
       void   drawNumber(int n, const particle &, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
@@ -184,8 +186,9 @@ namespace bigBang
       const bool wrapGravity; // If true, and wrapEdges is true, gravity acts by every possible route
                               // instead of only the shortest (see copiesForce()).
 
-      const bool accretion; // If true, particles that touch merge into one, unless they approach
-                            // each other fast enough to rebound (see restingSpeed).
+      const bool accretion; // If true, particles pass into each other, unless they approach fast
+                            // enough to rebound (see restingSpeed), and merge into one when the
+                            // smaller is entirely inside the larger.
 
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.

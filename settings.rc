@@ -28,8 +28,8 @@ BEGIN
    LTEXT   "Particle &radius"           , -1, 8, 36, 92, 10
    CONTROL "", FIRST_CONTROL + 1, TRACKBAR_CLASS, SLIDER_STYLE, 102, 34, 512, 14
    RTEXT   "", FIRST_VALUE + 1, 616, 36, 36, 10
-   LTEXT   "Radius of every particle except the central body, in metres.  Particles that touch "
-           "are held apart by contact forces, so smaller particles form smaller, denser clumps.",
+   LTEXT   "Radius of every particle except the central body, in metres.  Unless they merge, "
+           "touching particles are held apart by contact forces, so smaller ones form denser clumps.",
            -1, 107, 49, 545, 9
 
    LTEXT   "Max initial &velocity"      , -1, 8, 62, 92, 10
@@ -92,9 +92,9 @@ BEGIN
            "in the window form a single clump.",
            -1, 107, 284, 545, 9
 
-   AUTOCHECKBOX "&Merge touching particles (accretion)", FIRST_CONTROL + 10, 8, 297, 644, 10
-   LTEXT   "Particles that touch merge into one with their total mass and momentum, unless they "
-           "approach each other at 1 m/s or more.  The radius of the new particle is proportional "
+   AUTOCHECKBOX "&Merge overlapping particles (accretion)", FIRST_CONTROL + 10, 8, 297, 644, 10
+   LTEXT   "Particles that meet at less than 1 m/s pass into each other, and merge into one when the "
+           "smaller is entirely inside the larger.  The combined particle's radius is proportional "
            "to the cube root of its mass.",
            -1, 20, 308, 632, 9
 

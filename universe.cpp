@@ -38,6 +38,9 @@ namespace
    settledDuration   =  300, // Time for which to show a universe after it has become one clump.
    clumpTestInterval =   30; // Time between tests for having become one clump.
 
+   // Part of the radius of a particle that may be outside another when they overlap 'entirely'.
+   const double maxProtrusion = 0.5;
+
    const int maxPlacementAttempts = 500; // For each particle, when creating a universe.
 
    // Dimensions of each digit drawn by the display lists (see createDigits() in "main.cpp").
@@ -47,7 +50,9 @@ namespace
 
    const double
    numberSize      = 15.0, // (pixels) Font size of the numbers displayed on particles.
-   minNumberedMass = 20.0; // Least mass for which a particle displays it, in initial masses.
+   minNumberedMass = 20.0, // Least mass for which a particle displays it, in initial masses.
+   maxNumberWidth  = 1.21; // Of a number, as a multiple of the diameter of the particle.  (More than
+                           // 1.0 since the width includes space, and the corners may protrude.)
 
    const int
    maxThreads             =   4, // Using more than this gives no further improvement in speed.
@@ -384,16 +389,17 @@ namespace bigBang
 
          if (isCentral || pVectorOld[i].mass >= minNumberedMass * particleMass)
          {
-            drawMass(pVectorOld[i], metresPerPixel);
+            drawMass(pVectorOld[i], isCentral, metresPerPixel);
          }
       }
    }
 
    /*
     * Display the mass of the particle at its centre, as a multiple of the mass that each particle
-    * has initially.
+    * has initially.  Unless it is the central body, do so only if it is large enough to hold the
+    * number.
     */
-   void universe::drawMass(const particle &p, double metresPerPixel)
+   void universe::drawMass(const particle &p, bool isCentral, double metresPerPixel)
    {
       const int n       = (int)floor(p.mass / particleMass + 0.5),
                 nDigits = 1 + (int)floor(log10((double)std::max(1, n)));
@@ -401,8 +407,12 @@ namespace bigBang
       // Just large enough to be read comfortably, whatever the size of the particle.
       const double size = numberSize * metresPerPixel;
 
+      const double width = nDigits * digitWidth * size;
+
       // In a very small window (eg. the Windows screensaver preview) it would hide too much.
-      if (nDigits * digitWidth * size > 0.2 * halfWorldDim.x) return;
+      if (width > 0.2 * halfWorldDim.x) return;
+
+      if (!isCentral && width > maxNumberWidth * 2.0 * p.radius) return;
 
       const int nCopies = (wrapEdges)? 1: 0; // See drawParticle().
 
@@ -500,7 +510,7 @@ namespace bigBang
       for (int i = 0; i < nSubSteps; ++i)
       {
          moveParticles(timeStep / nSubSteps);
-         mergeTouchingParticles();
+         mergeParticles();
          resolveCollisions();
 
          if (wrapEdges)
@@ -699,7 +709,7 @@ namespace bigBang
 
       if (gasDrag > 0.0 && centralMass > 0.0 && !wrapEdges) applyGasDrag(timeStep);
 
-      // If accretion is true, particles that would rest against each other instead merge.
+      // If accretion is true, particles that would rest against each other instead overlap.
       if (!accretion) supportTouchingParticles(timeStep);
 
       // Set new positions.
@@ -776,10 +786,10 @@ namespace bigBang
    }
 
    /*
-    * Merge particles in the NEW array that are touching, if either is the central body, or if
-    * accretion is true and they approached each other too slowly to rebound.
+    * Merge particles in the NEW array that are touching, if either is the central body, or that
+    * overlap entirely, if accretion is true.
     */
-   void universe::mergeTouchingParticles(void)
+   void universe::mergeParticles(void)
    {
       std::vector<bool> absorbed(pVectorNew.size(), false),
                         merged(pVectorNew.size(), false);
@@ -794,6 +804,8 @@ namespace bigBang
                absorbed[i] = true;
             }
          }
+
+         pVectorOld[0] = pVectorNew[0];
       }
 
       if (accretion)
@@ -805,32 +817,60 @@ namespace bigBang
             const unsigned int i = closePairs[k].first,
                                j = closePairs[k].second;
 
-            // A particle merges no more than once in each step, since its OLD velocity then no
-            // longer applies.  The particles of a large clump soon all merge.
+            // A particle merges no more than once in each step, since its OLD position then no
+            // longer applies.
             if (absorbed[i] || absorbed[j] || merged[i] || merged[j]) continue;
 
-            if (!detectParticleOverlap(pVectorNew[i], pVectorNew[j])) continue;
-
-            const rec2vector d = displacement(pVectorOld[i], pVectorOld[j]);
-
-            // The OLD velocities must be used, since strong gravity can make even resting particles
-            // approach each other faster than this in the NEW array.
-            if
-            (
-               vectDotProduct(pVectorOld[i].vel - pVectorOld[j].vel, d)
-               >= restingSpeed * magnitude(d) && magnitude(d) > 0.0
-            )
-            {
-               continue; // This is a real collision, and is left for resolveCollisions().
-            }
+            if (!canOverlap(i, j) || !overlappedEntirely(i, j)) continue;
 
             absorbParticle(pVectorNew[i], pVectorNew[j]);
-            merged[i]   = true;
-            absorbed[j] = true;
+            pVectorOld[i] = pVectorNew[i];
+            merged[i]     = true;
+            absorbed[j]   = true;
          }
       }
 
       removeParticles(absorbed);
+   }
+
+   /*
+    * Return true if particles i and j can pass into each other instead of colliding.  This is so if
+    * accretion is true, unless they are only now meeting, and fast enough to rebound.
+    */
+   bool universe::canOverlap(unsigned int i, unsigned int j)
+   {
+      if (!accretion) return false;
+
+      const particle &p1 = pVectorOld[i],
+                     &p2 = pVectorOld[j];
+
+      if (detectParticleOverlap(p1, p2)) return true;
+
+      // The OLD velocities must be used, since strong gravity can make even resting particles
+      // approach each other faster than this in the NEW array.
+      const rec2vector d = displacement(p1, p2);
+
+      return vectDotProduct(p1.vel - p2.vel, d) < restingSpeed * magnitude(d);
+   }
+
+   /*
+    * Return true if the smaller of particles i and j was entirely inside the larger at any time
+    * during the current step.  (Allow it to protrude slightly, since otherwise particles of equal
+    * size would have to be at exactly the same position.)
+    */
+   bool universe::overlappedEntirely(unsigned int i, unsigned int j)
+   {
+      const double r1          = pVectorNew[i].radius,
+                   r2          = pVectorNew[j].radius,
+                   maxDistance = fabs(r1 - r2) + maxProtrusion * std::min(r1, r2);
+
+      // Find the shortest distance between them, given that they moved in straight lines.
+      const rec2vector start  = displacement(pVectorOld[i], pVectorOld[j]),
+                       change = displacement(pVectorNew[i], pVectorNew[j]) - start;
+      const double     square = vectDotProduct(change, change),
+                       t      = (square > 0.0)? -vectDotProduct(start, change) / square: 0.0;
+
+      return magnitude(start + std::max(0.0, std::min(1.0, t)) * change) <= maxDistance;
    }
 
    /*
@@ -871,16 +911,16 @@ namespace bigBang
       {
          if (absorbed[i]) continue;
 
-         newIndex[i]         = nLeft;
-         pVectorNew[nLeft++] = pVectorNew[i];
+         newIndex[i]       = nLeft;
+         pVectorOld[nLeft] = pVectorOld[i];
+         pVectorNew[nLeft] = pVectorNew[i];
+         ++nLeft;
       }
 
       if (nLeft == pVectorNew.size()) return;
 
+      pVectorOld.resize(nLeft);
       pVectorNew.resize(nLeft);
-
-      // Masses and radii are not copied from one array to the other in each step, so do that here.
-      pVectorOld = pVectorNew;
 
       // Keep the contacts between the particles that are left.
       unsigned int nContacts = 0;
@@ -1086,7 +1126,7 @@ namespace bigBang
             const unsigned int                          i    = pair.first,
                                                         j    = pair.second;
 
-            if (!detectParticleOverlap(pVectorNew[i], pVectorNew[j])) continue;
+            if (!detectParticleOverlap(pVectorNew[i], pVectorNew[j]) || canOverlap(i, j)) continue;
 
             collideParticles(pVectorNew[i], pVectorNew[j]);
             overlapFound = true;
