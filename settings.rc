@@ -94,8 +94,8 @@ BEGIN
 
    AUTOCHECKBOX "&Merge overlapping particles (accretion)", FIRST_CONTROL + 10, 8, 297, 644, 10
    LTEXT   "Particles that meet at less than 1 m/s pass into each other, and merge into one when the "
-           "smaller is entirely inside the larger.  Its radius is proportional to the cube root of "
-           "its mass.",
+           "smaller is entirely inside the larger.  The combined particle's radius is proportional "
+           "to the cube root of its mass.",
            -1, 20, 308, 632, 9
 
    AUTOCHECKBOX "&Periodic boundary conditions", FIRST_CONTROL + 11, 8, 320, 644, 10
