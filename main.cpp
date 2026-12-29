@@ -67,7 +67,8 @@ namespace
          loadSetting(CENTRAL_MASS),
          loadSetting(ACCRETION) != 0.0,
          loadSetting(REFRESH_PERIOD),
-         loadSetting(GAS_DRAG) / 1000.0
+         loadSetting(GAS_DRAG) / 1000.0,
+         loadSetting(GAS_HALF_LIFE) * 60.0
       )
       {}
 
