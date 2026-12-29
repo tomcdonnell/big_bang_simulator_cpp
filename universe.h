@@ -68,6 +68,7 @@ namespace bigBang
          const double _centralMass       =  0.0  ,
          const bool   _accretion         = false ,
          const double _refreshPeriod     =  4.0  ,
+         const double _gasDrag           =  0.0  ,
          const double _particleMass      =  1.0  ,
          const double _restingSpeed      =  1.0
       )
@@ -85,6 +86,7 @@ namespace bigBang
       wrapGravity(_wrapGravity)      ,
       accretion(_accretion)          ,
       refreshPeriod(_refreshPeriod)  ,
+      gasDrag(_gasDrag)              ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
@@ -109,6 +111,7 @@ namespace bigBang
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
       bool       getAccretion(void)      const {return accretion     ;}
       double     getRefreshPeriod(void)  const {return refreshPeriod ;}
+      double     getGasDrag(void)        const {return gasDrag       ;}
 
       // OpenGL display lists firstDigitList to firstDigitList + 9 must draw the digits 0 to 9 before
       // draw() is called (see createDigits() in "main.cpp").
@@ -126,6 +129,7 @@ namespace bigBang
       int  nSubStepsNeeded(double timeStep);
       void findForces(void);
       void moveParticles(const double &timeStep);
+      void applyGasDrag(double timeStep);
 
       void addRotation(void);
       void addOrbitalMotion(void);
@@ -185,6 +189,10 @@ namespace bigBang
 
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.
+
+      const double gasDrag; // (kg/s) Drag force on a particle of the initial size, for each m/s of
+                            // its velocity relative to the gas that orbits the central body.  Has no
+                            // effect if there is no central body, or if wrapEdges is true.
 
       rec2vector halfWorldDim; // (m) Distances from the centre of the window to its edges.
 

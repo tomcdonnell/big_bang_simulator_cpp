@@ -697,6 +697,8 @@ namespace bigBang
          pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / pVectorOld[i].mass) * timeStep;
       }
 
+      if (gasDrag > 0.0 && centralMass > 0.0 && !wrapEdges) applyGasDrag(timeStep);
+
       // If accretion is true, particles that would rest against each other instead merge.
       if (!accretion) supportTouchingParticles(timeStep);
 
@@ -705,6 +707,63 @@ namespace bigBang
       {
          pVectorNew[i].pos = pVectorOld[i].pos + pVectorNew[i].vel * timeStep;
       }
+   }
+
+   /*
+    * Change the velocities in the NEW array to include the drag of the gas that surrounded the young
+    * Sun, from which the planets formed.  The gas moves in circular orbits about the central body,
+    * so drag gradually makes the orbits of the particles circular.
+    *
+    * The drag force is proportional to the velocity of the particle relative to the gas, and to the
+    * area that it presents to the gas.  (This is true of particles smaller than the mean free path
+    * of the gas molecules.)  Heavy particles are therefore slowed less than light ones.
+    *
+    * The gas is held by the gravity of the central body, so any momentum that it gains is passed on
+    * to the central body.  The total momentum is therefore unchanged.
+    */
+   void universe::applyGasDrag(double timeStep)
+   {
+      const particle                                 &sun = pVectorOld[0];
+      std::vector<std::pair<double, unsigned int> >   distances;
+
+      for (unsigned int i = 1; i < pVectorOld.size(); ++i)
+      {
+         distances.push_back(std::make_pair(magnitude(pVectorOld[i].pos - sun.pos), i));
+      }
+
+      std::sort(distances.begin(), distances.end());
+
+      const rec2vector sunVel     = pVectorNew[0].vel;
+      double           innerMass  = sun.mass; // Total mass as close or closer to the centre.
+      rec2vector       momentum(0.0, 0.0);    // Gained by the particles.
+
+      for (unsigned int k = 0; k < distances.size(); ++k)
+      {
+         const double       r = distances[k].first;
+         const unsigned int i = distances[k].second;
+         const particle    &p = pVectorOld[i];
+
+         if (r == 0.0) continue; // There is no direction in which to orbit.
+
+         innerMass += p.mass;
+
+         // Find the velocity of a circular orbit.  The NEW velocities are those at the middle of the
+         // time step, so the position at that time must be used, or orbits would slowly expand.
+         // The mass of the particle itself also affects its speed in a circular orbit, so must be
+         // included, or orbits would slowly shrink.
+         const rec2vector d      = p.pos - sun.pos + (pVectorNew[i].vel - sunVel) * (0.5 * timeStep),
+                          gasVel = sunVel + rec2vector(-d.y, d.x) * (sqrt(G * innerMass / r) / r);
+
+         // The relative velocity decreases exponentially with time.
+         const double     area     = (p.radius * p.radius) / (particleRadius * particleRadius),
+                          fraction = 1.0 - exp(-gasDrag * area / p.mass * timeStep);
+         const rec2vector change   = fraction * (gasVel - pVectorNew[i].vel);
+
+         pVectorNew[i].vel += change;
+         momentum          += p.mass * change;
+      }
+
+      pVectorNew[0].vel -= momentum / sun.mass;
    }
 
    /*

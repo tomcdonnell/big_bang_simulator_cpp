@@ -48,6 +48,7 @@ namespace
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f m/s"},
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"  },
       {"CentralMass"    ,  0,   20, 1.0 , "%.0f"    },
+      {"GasDrag"        ,  0,   50, 0.1 , "%.1f g/s"},
       {"Gravity"        ,  1,   40, 1.0 , "%.0f"    },
       {"ReboundCoeff"   ,  0,  100, 0.01, "%.2f"    },
       {"SpeedPercent"   ,  5,   40, 5.0 , "%.0f%%"  },
@@ -121,6 +122,7 @@ namespace
        case MAX_INITIAL_V  : return U.getMaxInitialV();
        case INITIAL_ROTATION: return U.getInitialRotation() * 100.0;
        case CENTRAL_MASS   : return U.getCentralMass();
+       case GAS_DRAG       : return U.getGasDrag() * 1000.0;
        case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
        case REFRESH_PERIOD : return U.getRefreshPeriod();
@@ -258,15 +260,19 @@ namespace
 
    /*
     * Prevent settings from being changed if they have no effect.  WRAP_GRAVITY has an effect only if
-    * WRAP_EDGES is selected, and INITIAL_ROTATION only if it is not.
+    * WRAP_EDGES is selected, and INITIAL_ROTATION and GAS_DRAG only if it is not.  GAS_DRAG also
+    * needs a central body.
     */
    void enableControls(HWND window)
    {
-      const bool wrapEdges = (getPosition(window, WRAP_EDGES) == 1);
+      const bool wrapEdges = (getPosition(window, WRAP_EDGES) == 1),
+                 gasOrbits = (!wrapEdges && getPosition(window, CENTRAL_MASS) > 0);
 
       EnableWindow(GetDlgItem(window, FIRST_CONTROL + WRAP_GRAVITY    ),  wrapEdges);
       EnableWindow(GetDlgItem(window, FIRST_CONTROL + INITIAL_ROTATION), !wrapEdges);
       EnableWindow(GetDlgItem(window, FIRST_VALUE   + INITIAL_ROTATION), !wrapEdges);
+      EnableWindow(GetDlgItem(window, FIRST_CONTROL + GAS_DRAG        ),  gasOrbits);
+      EnableWindow(GetDlgItem(window, FIRST_VALUE   + GAS_DRAG        ),  gasOrbits);
    }
 
    /*
@@ -293,6 +299,7 @@ namespace
 
        case WM_HSCROLL:
          displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL);
+         enableControls(window);
          return TRUE;
 
        case WM_COMMAND:
