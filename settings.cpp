@@ -9,6 +9,7 @@
 
 // Includes ////////////////////////////////////////////////////////////////////////////////////////
 
+#include "range_slider.h"
 #include "settings.h"
 #include "settings_ids.h"
 #include "universe.h"
@@ -44,8 +45,8 @@ namespace
    const settingInfo infos[N_SETTINGS] =
    {
       {"Particles"      ,  2, 1000, 1.0 , "%.0f"    },
-      {"MinRadius"      ,  1,   20, 1.0 , "%.0f m"  },
-      {"ParticleRadius" ,  1,   20, 1.0 , "%.0f m"  },
+      {"MinMass"        ,  1,   20, 1.0 , "%.0f"    },
+      {"MaxMass"        ,  1,   20, 1.0 , "%.0f kg" },
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f m/s"},
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"  },
       {"CentralMass"    ,  0,   20, 1.0 , "%.0f"    },
@@ -65,10 +66,12 @@ namespace
    int    loadPosition(int id);
    bool   savePosition(int id, int position);
 
+   // The two masses share one slider, whose unit must be 1 kg.
+   inline bool isMass(int id) {return id == MIN_MASS || id == MAX_MASS;}
+
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
-   void keepRadiiInOrder(HWND window, int movedId);
    void enableControls(HWND window);
 
    INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
@@ -96,6 +99,7 @@ namespace bigBang
    {
       INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_BAR_CLASSES};
       InitCommonControlsEx(&controls);
+      registerRangeSlider();
 
       const INT_PTR result = DialogBoxParamA
       (
@@ -121,14 +125,15 @@ namespace
       switch (id)
       {
        case N_PARTICLES    : return U.getNParticles();
-       case MIN_RADIUS     : return U.getMinRadius();
-       case MAX_RADIUS     : return U.getMaxRadius();
+       case MIN_MASS       : return U.getMinMass();
+       case MAX_MASS       : return U.getMaxMass();
        case MAX_INITIAL_V  : return U.getMaxInitialV();
        case INITIAL_ROTATION: return U.getInitialRotation() * 100.0;
        case CENTRAL_MASS   : return U.getCentralMass();
        case GAS_DRAG       : return U.getGasDrag() * 1000.0;
        case GAS_HALF_LIFE  : return U.getGasHalfLife() / 60.0;
-       case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
+       case GRAVITY        : return U.getG() * U.getNParticles()
+                                    * (U.getMinMass() + U.getMaxMass()) / 2.0 / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
        case REFRESH_PERIOD : return U.getRefreshPeriod();
        case ACCRETION      : return U.getAccretion();
@@ -236,7 +241,16 @@ namespace
          return;
       }
 
-      SendDlgItemMessage(window, FIRST_CONTROL + id, TBM_SETPOS, TRUE, position);
+      if (isMass(id))
+      {
+         setRangeSliderPosition
+         (
+            GetDlgItem(window, FIRST_CONTROL + MIN_MASS),
+            (id == MIN_MASS)? LOWER_HANDLE: UPPER_HANDLE, position
+         );
+      }
+      else SendDlgItemMessage(window, FIRST_CONTROL + id, TBM_SETPOS, TRUE, position);
+
       displayValue(window, id);
    }
 
@@ -250,6 +264,15 @@ namespace
          return (IsDlgButtonChecked(window, FIRST_CONTROL + id) == BST_CHECKED)? 1: 0;
       }
 
+      if (isMass(id))
+      {
+         return getRangeSliderPosition
+         (
+            GetDlgItem(window, FIRST_CONTROL + MIN_MASS),
+            (id == MIN_MASS)? LOWER_HANDLE: UPPER_HANDLE
+         );
+      }
+
       return SendDlgItemMessage(window, FIRST_CONTROL + id, TBM_GETPOS, 0, 0);
    }
 
@@ -259,22 +282,21 @@ namespace
    void displayValue(HWND window, int id)
    {
       char text[32];
+
+      if (isMass(id))
+      {
+         const int minPosition = getPosition(window, MIN_MASS),
+                   maxPosition = getPosition(window, MAX_MASS);
+
+         if (minPosition == maxPosition) snprintf(text, sizeof(text), "%d kg", minPosition);
+         else snprintf(text, sizeof(text), "%d to %d kg", minPosition, maxPosition);
+
+         SetDlgItemTextA(window, FIRST_VALUE + MIN_MASS, text);
+         return;
+      }
+
       snprintf(text, sizeof(text), infos[id].format, getPosition(window, id) * infos[id].unit);
       SetDlgItemTextA(window, FIRST_VALUE + id, text);
-   }
-
-   /*
-    * If the slider that was moved has passed the other, move the other to the same position.
-    */
-   void keepRadiiInOrder(HWND window, int movedId)
-   {
-      const int minPosition = getPosition(window, MIN_RADIUS),
-                maxPosition = getPosition(window, MAX_RADIUS);
-
-      if (minPosition <= maxPosition) return;
-
-      if (movedId == MIN_RADIUS) setPosition(window, MAX_RADIUS, minPosition);
-      else                       setPosition(window, MIN_RADIUS, maxPosition);
    }
 
    /*
@@ -307,7 +329,15 @@ namespace
        case WM_INITDIALOG:
          for (int id = 0; id < N_SETTINGS; ++id)
          {
-            if (infos[id].format != NULL)
+            if (id == MIN_MASS)
+            {
+               setRangeSliderLimits
+               (
+                  GetDlgItem(window, FIRST_CONTROL + id),
+                  infos[id].minPosition, infos[id].maxPosition
+               );
+            }
+            else if (infos[id].format != NULL && id != MAX_MASS)
             {
                const HWND slider = GetDlgItem(window, FIRST_CONTROL + id);
                SendMessage(slider, TBM_SETRANGEMIN, FALSE, infos[id].minPosition);
@@ -316,19 +346,13 @@ namespace
 
             setPosition(window, id, loadPosition(id));
          }
-         keepRadiiInOrder(window, MAX_RADIUS); // The least radius might never have been saved.
          enableControls(window);
          return TRUE;
 
        case WM_HSCROLL:
-       {
-         const int id = GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL;
-
-         displayValue(window, id);
-         if (id == MIN_RADIUS || id == MAX_RADIUS) keepRadiiInOrder(window, id);
+         displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL);
          enableControls(window);
          return TRUE;
-       }
 
        case WM_COMMAND:
          switch (LOWORD(wParam))

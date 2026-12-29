@@ -58,7 +58,7 @@ namespace
          // Make the total gravity independent of the total mass.
          loadSetting(GRAVITY) * 100.0 / totalMass(),
          (int)loadSetting(N_PARTICLES),
-         loadSetting(MAX_RADIUS),
+         2.0, // (m) Radius of a particle with a mass of 1 kg.
          loadSetting(REBOUND_COEFF),
          loadSetting(WRAP_EDGES)   != 0.0,
          loadSetting(WRAP_GRAVITY) != 0.0,
@@ -69,20 +69,21 @@ namespace
          loadSetting(REFRESH_PERIOD),
          loadSetting(GAS_DRAG) / 1000.0,
          loadSetting(GAS_HALF_LIFE) * 60.0,
-         loadSetting(MIN_RADIUS)
+         loadSetting(MIN_MASS),
+         loadSetting(MAX_MASS)
       )
       {}
 
       /*
-       * Return the total mass (kg) of the particles, whose average mass is 1 kg, not including the
-       * central body, if there is one.
+       * Return the total mass (kg) of the particles, on average, since their masses are random.
        */
       static double totalMass(void)
       {
          const double n           = loadSetting(N_PARTICLES),
-                      centralMass = loadSetting(CENTRAL_MASS);
+                      centralMass = loadSetting(CENTRAL_MASS),
+                      averageMass = (loadSetting(MIN_MASS) + loadSetting(MAX_MASS)) / 2.0;
 
-         return (centralMass > 0.0)? (n - 1.0) * (1.0 + centralMass): n;
+         return averageMass * ((centralMass > 0.0)? (n - 1.0) * (1.0 + centralMass): n);
       }
 
       HWND     window;
