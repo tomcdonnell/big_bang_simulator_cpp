@@ -44,7 +44,7 @@ namespace
    const settingInfo infos[N_SETTINGS] =
    {
       {"Particles"      ,  2, 1000, 1.0 , "%.0f"  },
-      {"ParticleRadius" ,  2,   20, 1.0 , "%.0f"  },
+      {"ParticleRadius" ,  1,   20, 1.0 , "%.0f"  },
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f"  },
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"},
       {"Gravity"        ,  1,   40, 0.5 , "%.1f"  },

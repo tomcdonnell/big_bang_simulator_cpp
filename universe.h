@@ -80,6 +80,7 @@ namespace bigBang
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
+      maxForce(0.0)                  ,
       contactsTimeStep(0.0)
       {}
 
@@ -107,6 +108,7 @@ namespace bigBang
       inline bool       detectParticleOverlap(const particle &, const particle &);
 
       int  nSubStepsNeeded(double timeStep);
+      void findForces(void);
       void moveParticles(const double &timeStep);
 
       void addRotation(void);
@@ -161,6 +163,9 @@ namespace bigBang
       pVectorOld, // Old array is always in consistent state (ie. no overlap).
       pVectorNew; // New array is used during simulation to ensure that all inconsistencies are
                   // removed before old becomes new and vice-versa.
+
+      std::vector<rec2vector> forces;   // (N) Gravitational force on each particle, and the
+      double                  maxForce; //   greatest of these, when last calculated.
 
       // Used only if wrapGravity is true.  Values of copiesForce() for a grid of displacements ranging
       // from -halfWorldDim to halfWorldDim, with nCopiesForcesIntervals intervals in each direction.
