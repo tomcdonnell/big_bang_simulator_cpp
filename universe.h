@@ -59,7 +59,7 @@ namespace bigBang
       (
          const double _G                 = 10.0  ,
          const int    _nParticles        = 100   ,
-         const double _particleRadius    =  4.0  ,
+         const double _maxRadius         =  4.0  ,
          const double _reboundCoeff      =  0.0  ,
          const bool   _wrapEdges         = false ,
          const bool   _wrapGravity       = false ,
@@ -70,13 +70,15 @@ namespace bigBang
          const double _refreshPeriod     =  4.0  ,
          const double _gasDrag           =  0.0  ,
          const double _gasHalfLife       =  0.0  ,
+         const double _minRadius         =  4.0  ,
          const double _particleMass      =  1.0  ,
          const double _restingSpeed      =  1.0
       )
       :
       nParticles(_nParticles)        ,
       G(_G)                          ,
-      particleRadius(_particleRadius),
+      minRadius(std::min(_minRadius, _maxRadius)),
+      maxRadius(_maxRadius)          ,
       particleMass(_particleMass)    ,
       maxInitialV(_maxInitialV)      ,
       initialRotation(_initialRotation),
@@ -90,6 +92,7 @@ namespace bigBang
       gasDrag(_gasDrag)              ,
       gasHalfLife(_gasHalfLife)      ,
       gasLeft(1.0)                   ,
+      averageRadius(_maxRadius)      ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
@@ -105,7 +108,8 @@ namespace bigBang
       rec2vector getHalfWorldDim(void)   const {return halfWorldDim  ;}
       double     getG(void)              const {return G             ;}
       int        getNParticles(void)     const {return nParticles    ;}
-      double     getParticleRadius(void) const {return particleRadius;}
+      double     getMinRadius(void)      const {return minRadius     ;}
+      double     getMaxRadius(void)      const {return maxRadius     ;}
       double     getMaxInitialV(void)    const {return maxInitialV   ;}
       double getInitialRotation(void)    const {return initialRotation;}
       double     getCentralMass(void)    const {return centralMass   ;}
@@ -135,6 +139,7 @@ namespace bigBang
       void moveParticles(const double &timeStep);
       void applyGasDrag(double timeStep);
 
+      void setRandomSizes(void);
       void addRotation(void);
       void addOrbitalMotion(void);
       void findCopiesForces(void);
@@ -170,8 +175,10 @@ namespace bigBang
                          //   Chosen arbitrarily, but for consistent velocities,
                          //   needs to be inv-proportional to nParticles
                          //   (fewer particles need stronger gravity).
-      particleRadius,    // (m)  Of every particle except the central body, if there is one, before
-      particleMass  ,    // (kg)   any have merged (see worldArea in "universe.cpp").
+      minRadius     ,    // (m)  The initial radius of every particle except the central body, if
+      maxRadius     ,    // (m)    there is one, is random and between these (see also worldArea in
+                         //        "universe.cpp").
+      particleMass  ,    // (kg) Average initial mass of those particles.
       maxInitialV   ,    // (m/s)
       initialRotation,   // Rate at which all the particles initially rotate together about the
                          //   centre, as a fraction of the rate that would balance gravity.
@@ -197,13 +204,15 @@ namespace bigBang
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.
 
-      const double gasDrag; // (kg/s) Drag force on a particle of the initial size, for each m/s of
+      const double gasDrag; // (kg/s) Drag force on a particle of average mass, for each m/s of
                             // its velocity relative to the gas that orbits the central body.  Has no
                             // effect if there is no central body, or if wrapEdges is true.
 
       const double gasHalfLife; // (s) Simulated time in which the gas drag halves, as the gas
                                 // disperses.  If 0.0, it never disperses.
       double       gasLeft;     // Fraction of the gas that has not yet dispersed.
+
+      double averageRadius; // (m) Radius of a particle whose mass is particleMass.
 
       rec2vector halfWorldDim; // (m) Distances from the centre of the window to its edges.
 

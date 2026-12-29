@@ -44,6 +44,7 @@ namespace
    const settingInfo infos[N_SETTINGS] =
    {
       {"Particles"      ,  2, 1000, 1.0 , "%.0f"    },
+      {"MinRadius"      ,  1,   20, 1.0 , "%.0f m"  },
       {"ParticleRadius" ,  1,   20, 1.0 , "%.0f m"  },
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f m/s"},
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"  },
@@ -67,6 +68,7 @@ namespace
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
+   void keepRadiiInOrder(HWND window, int movedId);
    void enableControls(HWND window);
 
    INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
@@ -119,7 +121,8 @@ namespace
       switch (id)
       {
        case N_PARTICLES    : return U.getNParticles();
-       case PARTICLE_RADIUS: return U.getParticleRadius();
+       case MIN_RADIUS     : return U.getMinRadius();
+       case MAX_RADIUS     : return U.getMaxRadius();
        case MAX_INITIAL_V  : return U.getMaxInitialV();
        case INITIAL_ROTATION: return U.getInitialRotation() * 100.0;
        case CENTRAL_MASS   : return U.getCentralMass();
@@ -261,6 +264,20 @@ namespace
    }
 
    /*
+    * If the slider that was moved has passed the other, move the other to the same position.
+    */
+   void keepRadiiInOrder(HWND window, int movedId)
+   {
+      const int minPosition = getPosition(window, MIN_RADIUS),
+                maxPosition = getPosition(window, MAX_RADIUS);
+
+      if (minPosition <= maxPosition) return;
+
+      if (movedId == MIN_RADIUS) setPosition(window, MAX_RADIUS, minPosition);
+      else                       setPosition(window, MIN_RADIUS, maxPosition);
+   }
+
+   /*
     * Prevent settings from being changed if they have no effect.  WRAP_GRAVITY has an effect only if
     * WRAP_EDGES is selected, and INITIAL_ROTATION and GAS_DRAG only if it is not.  GAS_DRAG also
     * needs a central body, and GAS_HALF_LIFE needs gas drag.
@@ -299,13 +316,19 @@ namespace
 
             setPosition(window, id, loadPosition(id));
          }
+         keepRadiiInOrder(window, MAX_RADIUS); // The least radius might never have been saved.
          enableControls(window);
          return TRUE;
 
        case WM_HSCROLL:
-         displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL);
+       {
+         const int id = GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL;
+
+         displayValue(window, id);
+         if (id == MIN_RADIUS || id == MAX_RADIUS) keepRadiiInOrder(window, id);
          enableControls(window);
          return TRUE;
+       }
 
        case WM_COMMAND:
          switch (LOWORD(wParam))

@@ -50,7 +50,7 @@ namespace
 
    const double
    numberSize      = 15.0, // (pixels) Font size of the numbers displayed on particles.
-   minNumberedMass = 20.0, // Least mass for which a particle displays it, in initial masses.
+   minNumberedMass = 20.0, // Least mass for which a particle displays it, in average masses.
    maxNumberWidth  = 1.21; // Of a number, as a multiple of the diameter of the particle.  (More than
                            // 1.0 since the width includes space, and the corners may protrude.)
 
@@ -135,12 +135,11 @@ namespace bigBang
       pVectorOld.resize(nParticles);
       pVectorNew.resize(nParticles);
 
+      setRandomSizes();
+
       for (i = 0; i < pVectorOld.size(); ++i)
       {
          const bool isCentral = (i == 0 && centralMass > 0.0);
-
-         pVectorOld[i].mass   = particleMass;
-         pVectorOld[i].radius = particleRadius;
 
          if (isCentral)
          {
@@ -159,8 +158,8 @@ namespace bigBang
          for (int attempt = 0; attempt < maxPlacementAttempts && !placed; ++attempt)
          {
             // Initialise particle positions to random within the window (the origin is its centre).
-            pVectorOld[i].pos.x = random(-1.0, 1.0) * (halfWorldDim.x - particleRadius);
-            pVectorOld[i].pos.y = random(-1.0, 1.0) * (halfWorldDim.y - particleRadius);
+            pVectorOld[i].pos.x = random(-1.0, 1.0) * (halfWorldDim.x - pVectorOld[i].radius);
+            pVectorOld[i].pos.y = random(-1.0, 1.0) * (halfWorldDim.y - pVectorOld[i].radius);
 
             placed = true;
 
@@ -251,6 +250,48 @@ namespace bigBang
    }
 
    /*
+    * Give each particle except the central body, if there is one, a random radius and the
+    * corresponding mass.  They all have the same density, which is chosen so that their average mass
+    * is particleMass.  Therefore the total mass, and so the total gravity, does not depend on the
+    * radii.
+    */
+   void universe::setRandomSizes(void)
+   {
+      const unsigned int first = (centralMass > 0.0)? 1: 0;
+
+      averageRadius = maxRadius;
+
+      for (unsigned int i = first; i < pVectorOld.size(); ++i)
+      {
+         pVectorOld[i].radius = maxRadius;
+         pVectorOld[i].mass   = particleMass;
+      }
+
+      if (minRadius == maxRadius) return;
+
+      double sumCubes = 0.0;
+
+      for (unsigned int i = first; i < pVectorOld.size(); ++i)
+      {
+         const double r = random(minRadius, maxRadius);
+
+         pVectorOld[i].radius  = r;
+         sumCubes             += r * r * r;
+      }
+
+      const double averageCube = sumCubes / (pVectorOld.size() - first);
+
+      averageRadius = pow(averageCube, 1.0 / 3.0);
+
+      for (unsigned int i = first; i < pVectorOld.size(); ++i)
+      {
+         const double r = pVectorOld[i].radius;
+
+         pVectorOld[i].mass = particleMass * (r * r * r / averageCube);
+      }
+   }
+
+   /*
     * Add to each particle a velocity at right angles to its direction from the centre of mass (the
     * origin), and proportional to its distance.  All the particles then rotate together like a wheel.
     */
@@ -263,16 +304,17 @@ namespace bigBang
 
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         sumInertia += particleMass * vectDotProduct(pVectorOld[i].pos, pVectorOld[i].pos);
+         const particle &p1 = pVectorOld[i];
+
+         sumInertia += p1.mass * vectDotProduct(p1.pos, p1.pos);
 
          for (unsigned int j = i + 1; j < pVectorOld.size(); ++j)
          {
-            const rec2vector d = displacement(pVectorOld[i], pVectorOld[j]);
+            const particle   &p2 = pVectorOld[j];
+            const rec2vector  d  = displacement(p1, p2);
 
-            sumGravity += vectDotProduct
-            (
-               d, gravForce(d, particleMass * particleMass, 2.0 * particleRadius)
-            );
+            sumGravity +=
+               vectDotProduct(d, gravForce(d, p1.mass * p2.mass, p1.radius + p2.radius));
          }
       }
 
@@ -396,8 +438,8 @@ namespace bigBang
    }
 
    /*
-    * Display the mass of the particle at its centre, as a multiple of the mass that each particle
-    * has initially.  Unless it is the central body, do so only if it is large enough to hold the
+    * Display the mass of the particle at its centre, as a multiple of the average initial mass of
+    * the particles.  Unless it is the central body, do so only if it is large enough to hold the
     * number.
     */
    void universe::drawMass(const particle &p, bool isCentral, double metresPerPixel)
@@ -529,8 +571,9 @@ namespace bigBang
    /*
     * Return the number of smaller steps into which timeStep must be divided to be accurate.
     * The smaller steps must be no larger than 1.0, and must be small enough that the fastest particle
-    * moves no more than a quarter of its diameter.  Otherwise fast particles would be deep inside
-    * each other, or would even have passed through each other, before their collision was detected.
+    * moves no more than a quarter of the least diameter.  Otherwise fast particles would be deep
+    * inside each other, or would even have passed through each other, before their collision was
+    * detected.
     * The same limit applies to the distance that gravity could move a particle from rest.
     */
    int universe::nSubStepsNeeded(double timeStep)
@@ -542,7 +585,7 @@ namespace bigBang
          maxSpeed = std::max(maxSpeed, magnitude(pVectorOld[i].vel));
       }
 
-      const double maxDistance = particleRadius / 2.0;
+      const double maxDistance = minRadius / 2.0;
 
       const double rate = std::max(maxSpeed / maxDistance, sqrt(maxAcceleration / maxDistance));
 
@@ -594,7 +637,7 @@ namespace bigBang
     */
    bool universe::allVisibleInOneClump(void)
    {
-      const double maxGap = 0.2 * particleRadius;
+      const double maxGap = 0.2 * averageRadius;
 
       std::vector<bool>         found(pVectorOld.size(), false);
       std::vector<unsigned int> clump;
@@ -771,7 +814,7 @@ namespace bigBang
                           gasVel = sunVel + rec2vector(-d.y, d.x) * (sqrt(G * innerMass / r) / r);
 
          // The relative velocity decreases exponentially with time.
-         const double     area     = (p.radius * p.radius) / (particleRadius * particleRadius),
+         const double     area     = (p.radius * p.radius) / (averageRadius * averageRadius),
                           fraction = 1.0 - exp(-gasDrag * gasLeft * area / p.mass * timeStep);
          const rec2vector change   = fraction * (gasVel - pVectorNew[i].vel);
 
@@ -788,7 +831,7 @@ namespace bigBang
     */
    double universe::radiusOfMass(double mass) const
    {
-      return particleRadius * pow(mass / particleMass, 1.0 / 3.0);
+      return averageRadius * pow(mass / particleMass, 1.0 / 3.0);
    }
 
    /*
@@ -953,9 +996,9 @@ namespace bigBang
     */
    void universe::findClosePairs(const std::vector<particle> &particles)
    {
-      // Two particles can each move by particleRadius (see hasMovedFar()) before touching.
+      // Two particles can each move by averageRadius (see hasMovedFar()) before touching.
       // The addition of restingSpeed allows for the gap in supportTouchingParticles().
-      const double maxGap = 2.0 * particleRadius + restingSpeed;
+      const double maxGap = 2.0 * averageRadius + restingSpeed;
 
       closePairs.clear();
       closePairsPos.resize(particles.size());
@@ -1001,7 +1044,7 @@ namespace bigBang
     */
    bool universe::hasMovedFar(unsigned int i)
    {
-      return magnitude(pVectorNew[i].pos - closePairsPos[i]) > particleRadius;
+      return magnitude(pVectorNew[i].pos - closePairsPos[i]) > averageRadius;
    }
 
    /*
