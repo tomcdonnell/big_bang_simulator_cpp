@@ -47,6 +47,7 @@ namespace
       {"ParticleRadius" ,  1,   20, 1.0 , "%.0f m"  },
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f m/s"},
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"  },
+      {"CentralMass"    ,  0,   20, 1.0 , "%.0f"    },
       {"Gravity"        ,  1,   40, 1.0 , "%.0f"    },
       {"ReboundCoeff"   ,  0,  100, 0.01, "%.2f"    },
       {"SpeedPercent"   ,  5,   40, 5.0 , "%.0f%%"  },
@@ -117,6 +118,7 @@ namespace
        case PARTICLE_RADIUS: return U.getParticleRadius();
        case MAX_INITIAL_V  : return U.getMaxInitialV();
        case INITIAL_ROTATION: return U.getInitialRotation() * 100.0;
+       case CENTRAL_MASS   : return U.getCentralMass();
        case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
        case WRAP_EDGES     : return U.getWrapEdges();

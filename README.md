@@ -34,11 +34,12 @@ The settings apply to both the screensaver and the ordinary program, from the ne
 
 | Setting | Meaning |
 |---|---|
-| *Number of particles* | Each particle has a mass of 1 kg.  The time needed for the calculations grows with roughly the square of this number. |
-| *Particle radius* | Radius of every particle, in metres. |
+| *Number of particles* | Each particle (except the central body, if there is one) has a mass of 1 kg.  The time needed for the calculations grows with roughly the square of this number. |
+| *Particle radius* | Radius of every particle except the central body, in metres. |
 | *Max initial velocity* | The x and y components of each particle's initial velocity are random, and between plus and minus this value, in m/s. |
-| *Initial angular velocity* | Rotation of all the particles together about their centre of mass, like a wheel, as a percentage of the angular velocity at which rotation would, on average, balance gravity.  Has no effect when the 'Periodic boundary conditions' checkbox is checked. |
-| *Gravitational constant* | *G* in *F = Gm₁m₂/r²*, in Nm²/kg², if there are 100 particles.  *G* is scaled inversely with the number of particles, so that the total gravity does not depend on it. |
+| *Initial angular velocity* | Rotation of all the particles together about their centre of mass, like a wheel, as a percentage of the angular velocity at which rotation would, on average, balance gravity.  If there is a central body, each particle instead circles it at a speed that depends on its distance, and at 100% the orbits are circular, except for the effects of the random initial velocities and of the particles on each other.  Has no effect when the 'Periodic boundary conditions' checkbox is checked. |
+| *Central body mass* | Mass of a body at the centre, like the Sun, as a multiple of the total mass of all the other particles.  It replaces one of the particles, and is free to move.  It absorbs any particle that touches it, gaining its mass and momentum.  Its radius is proportional to the cube root of its mass, as for a sphere of the same density as the others.  The number displayed on it is its mass, in kg, which is the number of particles that it is equal to.  0 means no such body. |
+| *Gravitational constant* | *G* in *F = Gm₁m₂/r²*, in Nm²/kg², if the total mass is 100 kg.  *G* varies inversely with the total mass, so that the total gravity does not depend on it. |
 | *Coefficient of restitution* | Speed at which particles separate after a collision, divided by the speed at which they approached.  0 is perfectly inelastic, and 1 is perfectly elastic.  Impacts slower than 1 m/s never rebound, so that particles can come to rest against each other. |
 | *Time scale* | Rate at which simulated time passes.  At 100%, one minute is simulated every second.  Changes only how quickly events are shown, not the physics. |
 | *Periodic boundary conditions* | Opposite edges of the window are joined, so that a particle leaving through one edge returns through the opposite edge.  Gravity and collisions act by the shortest path between particles, across the edges or not. |

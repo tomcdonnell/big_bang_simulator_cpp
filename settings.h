@@ -24,7 +24,8 @@ namespace bigBang
       PARTICLE_RADIUS,
       MAX_INITIAL_V  , // Greatest initial velocity in each of the x and y directions.
       INITIAL_ROTATION, // Percentage of the rate that would balance gravity.
-      GRAVITY        , // Value of G for 100 particles (see universe::G).
+      CENTRAL_MASS   , // Multiple of the total mass of the other particles.
+      GRAVITY        , // Value of G if the total mass is 100 kg (see universe::G).
       REBOUND_COEFF  ,
       SPEED_PERCENT  ,
       WRAP_EDGES     , // 0.0 = false, 1.0 = true.

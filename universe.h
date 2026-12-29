@@ -28,6 +28,8 @@ namespace bigBang
    {
     public:
       rec2vector pos, vel;
+      double     mass,             // (kg)
+                 radius;           // (m)
       float      red, green, blue; // Range [0.0, 1.0].
    };
 
@@ -40,7 +42,7 @@ namespace bigBang
       unsigned int i, j;             // The particles.
       rec2vector   unit;             // Unit vector in the direction from i to j.
       double       maxApproachSpeed; // Speed at which they will just touch at the end of the step.
-      double       push;             // Change in speed given to each particle to keep them apart.
+      double       push;             // (Ns) Impulse given to each particle to keep them apart.
    };
 
    /*
@@ -63,6 +65,7 @@ namespace bigBang
          const bool   _wrapGravity       = false ,
          const double _maxInitialV       =  1.0  ,
          const double _initialRotation   =  0.0  ,
+         const double _centralMass       =  0.0  ,
          const double _particleMass      =  1.0  ,
          const double _restingSpeed      =  1.0
       )
@@ -73,6 +76,7 @@ namespace bigBang
       particleMass(_particleMass)    ,
       maxInitialV(_maxInitialV)      ,
       initialRotation(_initialRotation),
+      centralMass(_centralMass)      ,
       reboundCoeff(_reboundCoeff)    ,
       restingSpeed(_restingSpeed)    ,
       wrapEdges(_wrapEdges)          ,
@@ -80,13 +84,13 @@ namespace bigBang
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
-      maxForce(0.0)                  ,
+      maxAcceleration(0.0)           ,
       contactsTimeStep(0.0)
       {}
 
       void setShape(double aspectRatio); // Must be called before init().
       void init(void);
-      void draw(double minRadius);
+      void draw(double metresPerPixel);
       void simulate(double timeStep);
 
       rec2vector getHalfWorldDim(void)   const {return halfWorldDim  ;}
@@ -95,15 +99,21 @@ namespace bigBang
       double     getParticleRadius(void) const {return particleRadius;}
       double     getMaxInitialV(void)    const {return maxInitialV   ;}
       double getInitialRotation(void)    const {return initialRotation;}
+      double     getCentralMass(void)    const {return centralMass   ;}
       double     getReboundCoeff(void)   const {return reboundCoeff  ;}
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
+
+      // OpenGL display lists firstDigitList to firstDigitList + 9 must draw the digits 0 to 9 before
+      // draw() is called (see createDigits() in "main.cpp").
+      enum {firstDigitList = 1};
 
     private:
 
       inline void                     wrap(rec2vector &) const;
       inline rec2vector       displacement(const particle &, const particle &) const;
-      inline rec2vector             gravForce(const rec2vector &displacement);
+      inline rec2vector             gravForce(const rec2vector &displacement, double massProduct,
+                                                  double minDistance) const;
       inline rec2vector           copiesForce(const rec2vector &displacement) const;
       inline bool       detectParticleOverlap(const particle &, const particle &);
 
@@ -112,10 +122,14 @@ namespace bigBang
       void moveParticles(const double &timeStep);
 
       void addRotation(void);
+      void addOrbitalMotion(void);
       void findCopiesForces(void);
 
       void findClosePairs(const std::vector<particle> &);
       bool hasMovedFar(unsigned int i);
+
+      double centralBodyRadius(double mass) const;
+      void   absorbParticles(void);
 
       void supportTouchingParticles(const double &timeStep);
       void resolveCollisions(void);
@@ -123,23 +137,28 @@ namespace bigBang
 
       void   updateLifeCycle(void);
       void   drawParticle(const particle &, double radius);
+      void   drawCentralMass(double metresPerPixel);
+      void   drawNumber(int n, const rec2vector &centre, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
       double brightness(void);
 
-      const unsigned int nParticles;
+      const unsigned int nParticles; // When the universe starts.  The number decreases if there is a
+                                     // central body, since that absorbs any particle it touches.
 
       const double
       G,                 // (Nm^2 / kg^2) universal gravitational constant.
                          //   Chosen arbitrarily, but for consistent velocities,
                          //   needs to be inv-proportional to nParticles
                          //   (fewer particles need stronger gravity).
-      particleRadius,    // (m) (see worldArea in "universe.cpp")
-      particleMass  ,    // (kg)
+      particleRadius,    // (m)  Of every particle except the central body, if there is one
+      particleMass  ,    // (kg)   (see worldArea in "universe.cpp").
       maxInitialV   ,    // (m/s)
       initialRotation,   // Rate at which all the particles initially rotate together about the
                          //   centre, as a fraction of the rate that would balance gravity.
                          //   Has no effect if wrapEdges is true (see addRotation()).
+      centralMass   ,    // Initial mass of the central body (particle 0), as a multiple of the total
+                         //   mass of the other particles (0.0 = no central body).
       reboundCoeff  ,    // Speed at which particles separate after a collision, as a fraction of
                          //   the speed at which they approached (1.0 = perfectly elastic,
                          //   0.0 = no rebound).
@@ -164,8 +183,9 @@ namespace bigBang
       pVectorNew; // New array is used during simulation to ensure that all inconsistencies are
                   // removed before old becomes new and vice-versa.
 
-      std::vector<rec2vector> forces;   // (N) Gravitational force on each particle, and the
-      double                  maxForce; //   greatest of these, when last calculated.
+      std::vector<rec2vector> forces;          // (N) Gravitational force on each particle, and the
+      double                  maxAcceleration; //   greatest acceleration (m/s^2) due to these forces,
+                                               //   when last calculated.
 
       // Used only if wrapGravity is true.  Values of copiesForce() for a grid of displacements ranging
       // from -halfWorldDim to halfWorldDim, with nCopiesForcesIntervals intervals in each direction.
@@ -230,10 +250,14 @@ namespace bigBang
 
    /*
     * Calculate the gravitational force on a particle due to the gravitational field interaction
-    * between it and another particle, given the vector from the first particle to the second.
-    * The force on the second particle is equal and opposite.
+    * between it and another particle, given the vector from the first particle to the second, and
+    * the product of their masses.  The force on the second particle is equal and opposite.
     */
-   inline rec2vector universe::gravForce(const rec2vector &displacement)
+   inline rec2vector universe::gravForce
+   (
+      const rec2vector &displacement, double massProduct, double minDistance
+   )
+   const
    {
       const double d = magnitude(displacement);
 
@@ -241,17 +265,18 @@ namespace bigBang
 
       // Particles cannot be closer than touching, so limit r to prevent enormous forces should
       // they overlap slightly.
-      const double r = std::max(d, 2.0 * particleRadius);
+      const double r = std::max(d, minDistance);
 
-      // The magnitude of the force is (G * particleMass * particleMass) / (r * r).
-      return displacement * ((G * particleMass * particleMass) / (r * r * d));
+      // The magnitude of the force is (G * massProduct) / (r * r).
+      return displacement * ((G * massProduct) / (r * r * d));
    }
 
    /*
     * If wrapGravity is true, a particle is attracted to another not only by the shortest route, but
     * by every route that crosses the edges of the window any number of times.  This is the same as if
-    * the window were surrounded by endless copies of itself.  Return the total force due to
-    * all the copies of the other particle except the nearest, given the shortest displacement to it.
+    * the window were surrounded by endless copies of itself.  Return the total force, for each
+    * kg^2 of the product of their masses, due to all the copies of the other particle except the
+    * nearest, given the shortest displacement to it.
     * This varies smoothly, so can be found accurately from the nearest values in the grid.
     */
    inline rec2vector universe::copiesForce(const rec2vector &displacement) const
@@ -282,7 +307,7 @@ namespace bigBang
     */
    inline bool universe::detectParticleOverlap(const particle &p1, const particle &p2)
    {
-      const double     minDistance = 2.0 * particleRadius;
+      const double     minDistance = p1.radius + p2.radius;
       const rec2vector d           = displacement(p1, p2);
 
       return fabs(d.x) < minDistance && fabs(d.y) < minDistance && magnitude(d) < minDistance;
