@@ -46,6 +46,6 @@ The settings apply to both the screensaver and the ordinary program, from the ne
 | *Periodic boundary conditions* | Opposite edges of the window are joined, so that a particle leaving through one edge returns through the opposite edge.  Gravity and collisions act by the shortest path between particles, across the edges or not. |
 | *Gravity from all periodic images* | Gravity acts by every path across the edges instead of only the shortest, as if the window were surrounded by endless copies (images) of itself.  Available only if *Periodic boundary conditions* is selected. |
 
-Each run starts differently.  Unless *Periodic boundary conditions* is selected, particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump, or merged into one particle (or after two minutes), the universe fades out and a new one begins.
+Each run starts differently.  Unless *Periodic boundary conditions* is selected, particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump, or merged into one particle (or after four minutes), the universe fades out and a new one begins.
 
 The defaults for the settings (except the time scale) are the default values in the `universe` constructor in `universe.h`.  Settings that have not been changed in the settings window always use these.
