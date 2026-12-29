@@ -43,14 +43,15 @@ namespace
 
    const settingInfo infos[N_SETTINGS] =
    {
-      {"Particles"     ,  2, 1000, 1.0 , "%.0f"  },
-      {"ParticleRadius",  2,   20, 1.0 , "%.0f"  },
-      {"MaxInitialV"   ,  0,   50, 0.1 , "%.1f"  },
-      {"Gravity"       ,  1,   40, 0.5 , "%.1f"  },
-      {"ReboundCoeff"  ,  0,  100, 0.01, "%.2f"  },
-      {"SpeedPercent"  ,  5,   40, 5.0 , "%.0f%%"},
-      {"WrapEdges"     ,  0,    1, 1.0 , NULL    },
-      {"WrapGravity"   ,  0,    1, 1.0 , NULL    }
+      {"Particles"      ,  2, 1000, 1.0 , "%.0f"  },
+      {"ParticleRadius" ,  2,   20, 1.0 , "%.0f"  },
+      {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f"  },
+      {"InitialRotation",  0,   20, 5.0 , "%.0f%%"},
+      {"Gravity"        ,  1,   40, 0.5 , "%.1f"  },
+      {"ReboundCoeff"   ,  0,  100, 0.01, "%.2f"  },
+      {"SpeedPercent"   ,  5,   40, 5.0 , "%.0f%%"},
+      {"WrapEdges"      ,  0,    1, 1.0 , NULL    },
+      {"WrapGravity"    ,  0,    1, 1.0 , NULL    }
    };
 
    double defaultValue(int id);
@@ -61,7 +62,7 @@ namespace
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
-   void enableWrapGravity(HWND window);
+   void enableControls(HWND window);
 
    INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
 }
@@ -115,6 +116,7 @@ namespace
        case N_PARTICLES    : return U.getNParticles();
        case PARTICLE_RADIUS: return U.getParticleRadius();
        case MAX_INITIAL_V  : return U.getMaxInitialV();
+       case INITIAL_ROTATION: return U.getInitialRotation() * 100.0;
        case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
        case WRAP_EDGES     : return U.getWrapEdges();
@@ -249,14 +251,16 @@ namespace
    }
 
    /*
-    * Allow WRAP_GRAVITY to be changed only if WRAP_EDGES is selected, as otherwise it has no effect.
+    * Prevent settings from being changed if they have no effect.  WRAP_GRAVITY has an effect only if
+    * WRAP_EDGES is selected, and INITIAL_ROTATION only if it is not.
     */
-   void enableWrapGravity(HWND window)
+   void enableControls(HWND window)
    {
-      EnableWindow
-      (
-         GetDlgItem(window, FIRST_CONTROL + WRAP_GRAVITY), getPosition(window, WRAP_EDGES) == 1
-      );
+      const bool wrapEdges = (getPosition(window, WRAP_EDGES) == 1);
+
+      EnableWindow(GetDlgItem(window, FIRST_CONTROL + WRAP_GRAVITY    ),  wrapEdges);
+      EnableWindow(GetDlgItem(window, FIRST_CONTROL + INITIAL_ROTATION), !wrapEdges);
+      EnableWindow(GetDlgItem(window, FIRST_VALUE   + INITIAL_ROTATION), !wrapEdges);
    }
 
    /*
@@ -278,7 +282,7 @@ namespace
 
             setPosition(window, id, loadPosition(id));
          }
-         enableWrapGravity(window);
+         enableControls(window);
          return TRUE;
 
        case WM_HSCROLL:
@@ -290,11 +294,11 @@ namespace
          {
           case DEFAULTS_BUTTON:
             for (int id = 0; id < N_SETTINGS; ++id) setPosition(window, id, defaultPosition(id));
-            enableWrapGravity(window);
+            enableControls(window);
             return TRUE;
 
           case FIRST_CONTROL + WRAP_EDGES:
-            enableWrapGravity(window);
+            enableControls(window);
             return TRUE;
 
           case IDOK:

@@ -154,6 +154,10 @@ namespace bigBang
          // If the edges are joined no position is special, so there is no centre of mass.
          if (!wrapEdges) pVectorOld[i].pos -= meanPos;
       }
+
+      // If the edges are joined there is no centre to rotate about.
+      if (!wrapEdges && initialRotation > 0.0) addRotation();
+
 /*
       // Override with test values.
       pVectorOld[0].pos = rec2vector(50.0, -440.0);
@@ -193,6 +197,39 @@ namespace bigBang
       }
 
       if (!pVectorOld.empty()) findClosePairs(pVectorOld);
+   }
+
+   /*
+    * Add to each particle a velocity at right angles to its direction from the centre of mass (the
+    * origin), and proportional to its distance.  All the particles then rotate together like a wheel.
+    */
+   void universe::addRotation(void)
+   {
+      // At the rate that balances gravity, the total over all particles of (distance * force needed to
+      // move in a circle) is equal to the total over all pairs of (distance apart * attraction).
+      double sumGravity = 0.0,
+             sumInertia = 0.0;
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         sumInertia += particleMass * vectDotProduct(pVectorOld[i].pos, pVectorOld[i].pos);
+
+         for (unsigned int j = i + 1; j < nParticles; ++j)
+         {
+            const rec2vector d = displacement(pVectorOld[i], pVectorOld[j]);
+
+            sumGravity += vectDotProduct(d, gravForce(d));
+         }
+      }
+
+      if (sumInertia == 0.0) return;
+
+      const double rate = initialRotation * sqrt(sumGravity / sumInertia); // (radians / s)
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         pVectorOld[i].vel += rec2vector(-rate * pVectorOld[i].pos.y, rate * pVectorOld[i].pos.x);
+      }
    }
 
    /*
