@@ -55,17 +55,30 @@ namespace
       timeStep(loadSetting(SPEED_PERCENT) / 100.0), // 1.0 is normal speed.
       U
       (
-         // Make the total gravity independent of the number of particles.
-         loadSetting(GRAVITY) * 100.0 / loadSetting(N_PARTICLES),
+         // Make the total gravity independent of the total mass.
+         loadSetting(GRAVITY) * 100.0 / totalMass(),
          (int)loadSetting(N_PARTICLES),
          loadSetting(PARTICLE_RADIUS),
          loadSetting(REBOUND_COEFF),
          loadSetting(WRAP_EDGES)   != 0.0,
          loadSetting(WRAP_GRAVITY) != 0.0,
          loadSetting(MAX_INITIAL_V),
-         loadSetting(INITIAL_ROTATION) / 100.0
+         loadSetting(INITIAL_ROTATION) / 100.0,
+         loadSetting(CENTRAL_MASS)
       )
       {}
+
+      /*
+       * Return the total mass (kg) of the particles, each of which has a mass of 1 kg except the
+       * central body, if there is one.
+       */
+      static double totalMass(void)
+      {
+         const double n           = loadSetting(N_PARTICLES),
+                      centralMass = loadSetting(CENTRAL_MASS);
+
+         return (centralMass > 0.0)? (n - 1.0) * (1.0 + centralMass): n;
+      }
 
       HWND     window;
       HDC      deviceContext;

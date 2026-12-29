@@ -55,6 +55,16 @@ namespace
    }
 
    /*
+    * Set the colour of the particle to yellow, like the Sun.
+    */
+   void setSunColour(particle &p)
+   {
+      p.red   = 1.0;
+      p.green = 0.85;
+      p.blue  = 0.3;
+   }
+
+   /*
     * Draw a filled circle, shaded from a highlight at upper left to a dark edge at lower right so
     * that it looks like a ball.
     */
@@ -93,7 +103,7 @@ namespace bigBang
    /*
     * Start a new universe.
     * All particles start inside the window.  They are free to leave it (and to return), unless
-    * wrapEdges is true.
+    * wrapEdges is true.  If there is a central body, it is particle 0.
     */
    void universe::init(void)
    {
@@ -109,6 +119,22 @@ namespace bigBang
 
       for (i = 0; i < pVectorOld.size(); ++i)
       {
+         const bool isCentral = (i == 0 && centralMass > 0.0);
+
+         pVectorOld[i].mass   = particleMass;
+         pVectorOld[i].radius = particleRadius;
+
+         if (isCentral)
+         {
+            pVectorOld[i].mass   = centralMass * (nParticles - 1) * particleMass;
+            pVectorOld[i].radius = centralBodyRadius(pVectorOld[i].mass);
+            pVectorOld[i].pos    = rec2vector(0.0, 0.0);
+            pVectorOld[i].vel    = rec2vector(0.0, 0.0);
+
+            setSunColour(pVectorOld[i]);
+            continue;
+         }
+
          placed = false;
 
          // If there is little room left, allow overlaps.  They soon disappear.
@@ -140,11 +166,14 @@ namespace bigBang
       // Make the centre of mass stationary and at the centre of the window.  Otherwise the
       // particles would gradually drift out of view together, as there are no walls to stop them.
       rec2vector meanPos(0.0, 0.0), meanVel(0.0, 0.0);
+      double     totalMass = 0.0;
+
+      for (i = 0; i < nParticles; ++i) totalMass += pVectorOld[i].mass;
 
       for (i = 0; i < nParticles; ++i)
       {
-         meanPos += pVectorOld[i].pos / nParticles;
-         meanVel += pVectorOld[i].vel / nParticles;
+         meanPos += pVectorOld[i].mass * pVectorOld[i].pos / totalMass;
+         meanVel += pVectorOld[i].mass * pVectorOld[i].vel / totalMass;
       }
 
       for (i = 0; i < nParticles; ++i)
@@ -156,7 +185,10 @@ namespace bigBang
       }
 
       // If the edges are joined there is no centre to rotate about.
-      if (!wrapEdges && initialRotation > 0.0) addRotation();
+      if (!wrapEdges && initialRotation > 0.0)
+      {
+         if (centralMass > 0.0) addOrbitalMotion(); else addRotation();
+      }
 
 /*
       // Override with test values.
@@ -211,15 +243,18 @@ namespace bigBang
       double sumGravity = 0.0,
              sumInertia = 0.0;
 
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
          sumInertia += particleMass * vectDotProduct(pVectorOld[i].pos, pVectorOld[i].pos);
 
-         for (unsigned int j = i + 1; j < nParticles; ++j)
+         for (unsigned int j = i + 1; j < pVectorOld.size(); ++j)
          {
             const rec2vector d = displacement(pVectorOld[i], pVectorOld[j]);
 
-            sumGravity += vectDotProduct(d, gravForce(d));
+            sumGravity += vectDotProduct
+            (
+               d, gravForce(d, particleMass * particleMass, 2.0 * particleRadius)
+            );
          }
       }
 
@@ -227,10 +262,44 @@ namespace bigBang
 
       const double rate = initialRotation * sqrt(sumGravity / sumInertia); // (radians / s)
 
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
          pVectorOld[i].vel += rec2vector(-rate * pVectorOld[i].pos.y, rate * pVectorOld[i].pos.x);
       }
+   }
+
+   /*
+    * Add to each particle a velocity at right angles to its direction from the central body.  If
+    * initialRotation is 1.0 this is the velocity of a circular orbit, so (unlike the parts of a
+    * wheel) particles nearer to the central body move faster.
+    */
+   void universe::addOrbitalMotion(void)
+   {
+      findForces();
+
+      const particle   sun             = pVectorOld[0];
+      const rec2vector sunAcceleration = forces[0] / sun.mass;
+      rec2vector       momentum(0.0, 0.0);
+      double           totalMass       = sun.mass;
+
+      for (unsigned int i = 1; i < pVectorOld.size(); ++i)
+      {
+         particle         &p = pVectorOld[i];
+         const rec2vector  d = displacement(sun, p),
+                           a = forces[i] / p.mass - sunAcceleration;
+
+         // In a circular orbit, (speed * speed) is equal to (inward acceleration * distance).
+         const double     speed = sqrt(std::max(0.0, -vectDotProduct(a, d))) * initialRotation;
+         const rec2vector v     = rec2vector(-d.y, d.x) * (speed / magnitude(d));
+
+         p.vel     += v;
+         momentum  += p.mass * v;
+         totalMass += p.mass;
+      }
+
+      // The total momentum must remain zero, so that the particles do not all drift out of view.
+      // Subtracting the same velocity from every particle does not affect their relative velocities.
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i) pVectorOld[i].vel -= momentum / totalMass;
    }
 
    /*
@@ -252,7 +321,7 @@ namespace bigBang
       // that component of the displacement, and in the opposite direction.
       const double x = (nx + 0.5) * w,
                    y = (ny + 0.5) * h,
-                   k = -4.0 * (G * particleMass * particleMass) / (w * h * sqrt(x * x + y * y));
+                   k = -4.0 * G / (w * h * sqrt(x * x + y * y));
 
       copiesForcesScale = rec2vector(n / w, n / h);
       copiesForces.resize((n + 1) * (n + 1));
@@ -269,7 +338,7 @@ namespace bigBang
             {
                for (int col = -nx; col <= nx; ++col)
                {
-                  if (row != 0 || col != 0) sum += gravForce(d + rec2vector(col * w, row * h));
+                  if (row != 0 || col != 0) sum += gravForce(d + rec2vector(col * w, row * h), 1.0, 0.0);
                }
             }
 
@@ -290,11 +359,9 @@ namespace bigBang
     */
    void universe::draw(double minRadius)
    {
-      const double radius = std::max(particleRadius, minRadius);
-
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         drawParticle(pVectorOld[i], radius);
+         drawParticle(pVectorOld[i], std::max(pVectorOld[i].radius, minRadius));
       }
    }
 
@@ -336,11 +403,12 @@ namespace bigBang
       for (int i = 0; i < nSubSteps; ++i)
       {
          moveParticles(timeStep / nSubSteps);
+         if (centralMass > 0.0) absorbParticles();
          resolveCollisions();
 
          if (wrapEdges)
          {
-            for (unsigned int j = 0; j < nParticles; ++j) wrap(pVectorNew[j].pos);
+            for (unsigned int j = 0; j < pVectorOld.size(); ++j) wrap(pVectorNew[j].pos);
          }
 
          // The new state of the universe is now legal so we can swap the new and old arrays.
@@ -361,14 +429,14 @@ namespace bigBang
    {
       double maxSpeed = 0.0;
 
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
          maxSpeed = std::max(maxSpeed, magnitude(pVectorOld[i].vel));
       }
 
       const double maxDistance = particleRadius / 2.0;
 
-      const double rate = std::max(maxSpeed / maxDistance, sqrt(maxForce / particleMass / maxDistance));
+      const double rate = std::max(maxSpeed / maxDistance, sqrt(maxAcceleration / maxDistance));
 
       return std::max(1, (int)ceil(timeStep * std::max(1.0, rate)));
    }
@@ -403,8 +471,8 @@ namespace bigBang
    {
       return
       (
-         fabs(p.pos.x) < halfWorldDim.x + particleRadius &&
-         fabs(p.pos.y) < halfWorldDim.y + particleRadius
+         fabs(p.pos.x) < halfWorldDim.x + p.radius &&
+         fabs(p.pos.y) < halfWorldDim.y + p.radius
       );
    }
 
@@ -415,13 +483,13 @@ namespace bigBang
     */
    bool universe::allVisibleInOneClump(void)
    {
-      const double maxDistance = 2.2 * particleRadius;
+      const double maxGap = 0.2 * particleRadius;
 
-      std::vector<bool>         found(nParticles, false);
+      std::vector<bool>         found(pVectorOld.size(), false);
       std::vector<unsigned int> clump;
 
       // Start with the first visible particle.
-      for (unsigned int i = 0; i < nParticles && clump.empty(); ++i)
+      for (unsigned int i = 0; i < pVectorOld.size() && clump.empty(); ++i)
       {
          if (isVisible(pVectorOld[i]))
          {
@@ -434,11 +502,13 @@ namespace bigBang
 
       for (unsigned int i = 0; i < clump.size(); ++i)
       {
-         for (unsigned int j = 0; j < nParticles; ++j)
+         for (unsigned int j = 0; j < pVectorOld.size(); ++j)
          {
-            const double d = magnitude(displacement(pVectorOld[clump[i]], pVectorOld[j]));
+            const particle &p1  = pVectorOld[clump[i]],
+                           &p2  = pVectorOld[j];
+            const double    gap = magnitude(displacement(p1, p2)) - p1.radius - p2.radius;
 
-            if (!found[j] && d < maxDistance)
+            if (!found[j] && gap < maxGap)
             {
                found[j] = true;
                clump.push_back(j);
@@ -446,7 +516,7 @@ namespace bigBang
          }
       }
 
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
          if (!found[i] && isVisible(pVectorOld[i])) return false;
       }
@@ -470,12 +540,12 @@ namespace bigBang
     */
    void universe::findForces(void)
    {
-      forces.resize(nParticles);
+      forces.resize(pVectorOld.size());
 
       // Sum the forces on each particle.  The particles are shared between several threads, each of
       // which must change only the forces on its own particles.  Therefore the force between each
       // pair is calculated twice, once for each particle.  The result does not depend on nThreads.
-      const int n        = nParticles,
+      const int n        = pVectorOld.size(),
                 nThreads = (n < minParticlesForThreads)? 1: std::min(maxThreads, omp_get_num_procs());
 
       #pragma omp parallel for schedule(static) num_threads(nThreads)
@@ -487,21 +557,24 @@ namespace bigBang
          {
             if (j == i) continue;
 
-            const rec2vector d = displacement(pVectorOld[i], pVectorOld[j]);
+            const particle   &p1          = pVectorOld[i],
+                             &p2          = pVectorOld[j];
+            const rec2vector  d           = displacement(p1, p2);
+            const double      massProduct = p1.mass * p2.mass;
 
-            sum += gravForce(d);
+            sum += gravForce(d, massProduct, p1.radius + p2.radius);
 
-            if (wrapEdges && wrapGravity) sum += copiesForce(d);
+            if (wrapEdges && wrapGravity) sum += massProduct * copiesForce(d);
          }
 
          forces[i] = sum;
       }
 
-      maxForce = 0.0;
+      maxAcceleration = 0.0;
 
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         maxForce = std::max(maxForce, magnitude(forces[i]));
+         maxAcceleration = std::max(maxAcceleration, magnitude(forces[i]) / pVectorOld[i].mass);
       }
    }
 
@@ -519,43 +592,112 @@ namespace bigBang
       findForces();
 
       // Set new velocities.
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / particleMass) * timeStep;
+         pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / pVectorOld[i].mass) * timeStep;
       }
 
       supportTouchingParticles(timeStep);
 
       // Set new positions.
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
          pVectorNew[i].pos = pVectorOld[i].pos + pVectorNew[i].vel * timeStep;
       }
    }
 
    /*
+    * Return the radius of the central body, given its mass.
+    * Its density is that of the other particles, so its volume is proportional to its mass.
+    */
+   double universe::centralBodyRadius(double mass) const
+   {
+      return particleRadius * pow(mass / particleMass, 1.0 / 3.0);
+   }
+
+   /*
+    * Remove from the universe every particle in the NEW array that is touching the central body, and
+    * add its mass to that of the central body.
+    *
+    * This is a perfectly inelastic collision, so the total mass, the total momentum, and the centre
+    * of mass are unchanged.  The kinetic energy lost would become heat, and the angular momentum lost
+    * would become rotation of the central body about its own axis.  Neither of these is simulated.
+    */
+   void universe::absorbParticles(void)
+   {
+      particle                  &sun = pVectorNew[0];
+      std::vector<unsigned int>  newIndex(pVectorNew.size(), 0); // 0 if absorbed.
+      unsigned int               nLeft = 1;
+
+      for (unsigned int i = 1; i < pVectorNew.size(); ++i)
+      {
+         const particle p = pVectorNew[i];
+
+         if (detectParticleOverlap(sun, p))
+         {
+            const double share = p.mass / (sun.mass + p.mass);
+
+            sun.pos    += share * displacement(sun, p);
+            sun.vel    += share * (p.vel - sun.vel);
+            sun.mass   += p.mass;
+            sun.radius  = centralBodyRadius(sun.mass);
+         }
+         else
+         {
+            newIndex[i]         = nLeft;
+            pVectorNew[nLeft++] = p;
+         }
+      }
+
+      if (nLeft == pVectorNew.size()) return;
+
+      pVectorNew.resize(nLeft);
+
+      // Masses and radii are not copied from one array to the other in each step, so do that here.
+      pVectorOld = pVectorNew;
+
+      // Keep the contacts between the particles that are left.
+      unsigned int nContacts = 0;
+
+      for (unsigned int k = 0; k < contacts.size(); ++k)
+      {
+         contact c = contacts[k];
+         c.i = newIndex[c.i];
+         c.j = newIndex[c.j];
+
+         if (c.i != 0 && c.j != 0) contacts[nContacts++] = c;
+      }
+
+      contacts.resize(nContacts);
+      findClosePairs(pVectorNew);
+   }
+
+   /*
     * Find all the pairs of particles that might touch before any particle has moved far.
     * This is slow, so the same pairs are used for several time steps if possible.
+    * The central body is not included, since it absorbs particles instead of holding them apart.
     */
    void universe::findClosePairs(const std::vector<particle> &particles)
    {
-      // Two particles can each move by one radius (see hasMovedFar()) before touching.
+      // Two particles can each move by particleRadius (see hasMovedFar()) before touching.
       // The addition of restingSpeed allows for the gap in supportTouchingParticles().
-      const double maxDistance        = 4.0 * particleRadius + restingSpeed,
-                   maxDistanceSquared = maxDistance * maxDistance;
+      const double maxGap = 2.0 * particleRadius + restingSpeed;
 
       closePairs.clear();
-      closePairsPos.resize(nParticles);
+      closePairsPos.resize(particles.size());
 
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < particles.size(); ++i)
       {
          closePairsPos[i] = particles[i].pos;
 
-         for (unsigned int j = i + 1; j < nParticles; ++j)
-         {
-            const rec2vector d = displacement(particles[i], particles[j]);
+         if (i == 0 && centralMass > 0.0) continue;
 
-            if (d.x * d.x + d.y * d.y < maxDistanceSquared)
+         for (unsigned int j = i + 1; j < particles.size(); ++j)
+         {
+            const rec2vector d           = displacement(particles[i], particles[j]);
+            const double     maxDistance = particles[i].radius + particles[j].radius + maxGap;
+
+            if (d.x * d.x + d.y * d.y < maxDistance * maxDistance)
             {
                closePairs.push_back(std::make_pair(i, j));
             }
@@ -605,7 +747,8 @@ namespace bigBang
 
          const rec2vector diff = displacement(pVectorOld[c.i], pVectorOld[c.j]);
          const double     d    = magnitude(diff),
-                          gap  = std::max(0.0, d - 2.0 * particleRadius);
+                          gap  =
+                             std::max(0.0, d - (pVectorOld[c.i].radius + pVectorOld[c.j].radius));
 
          if (d == 0.0 || gap > restingSpeed * timeStep) continue;
 
@@ -646,8 +789,8 @@ namespace bigBang
       {
          const contact &c = contacts[k];
 
-         pVectorNew[c.i].vel -= c.push * c.unit;
-         pVectorNew[c.j].vel += c.push * c.unit;
+         pVectorNew[c.i].vel -= c.push / pVectorOld[c.i].mass * c.unit;
+         pVectorNew[c.j].vel += c.push / pVectorOld[c.j].mass * c.unit;
       }
 
       const int    maxPasses = 200;
@@ -662,15 +805,17 @@ namespace bigBang
             contact      &c       = contacts[k];
             rec2vector   &v1      = pVectorNew[c.i].vel,
                          &v2      = pVectorNew[c.j].vel;
-            const double  excess  = vectDotProduct(v1 - v2, c.unit) - c.maxApproachSpeed,
-                          newPush = std::max(0.0, c.push + excess / 2.0),
+            const double  m1      = pVectorOld[c.i].mass,
+                          m2      = pVectorOld[c.j].mass,
+                          excess  = vectDotProduct(v1 - v2, c.unit) - c.maxApproachSpeed,
+                          newPush = std::max(0.0, c.push + excess / (1.0 / m1 + 1.0 / m2)),
                           change  = newPush - c.push;
 
-            v1     -= change * c.unit;
-            v2     += change * c.unit;
+            v1     -= change / m1 * c.unit;
+            v2     += change / m2 * c.unit;
             c.push  = newPush;
 
-            if (fabs(change) > tolerance) consistent = false;
+            if (fabs(change) / std::min(m1, m2) > tolerance) consistent = false;
          }
 
          if (consistent) break;
@@ -686,7 +831,7 @@ namespace bigBang
    {
       const int maxPasses = 20;
 
-      for (unsigned int i = 0; i < nParticles; ++i)
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
          if (hasMovedFar(i))
          {
@@ -738,10 +883,15 @@ namespace bigBang
       rec2vector p1p2 = (d > 0.0)? diff / d: rec2vector(1.0, 0.0);
       rec2vector p2p1 = -p1p2;
 
-      // Move each particle half of the overlap distance.
-      const double halfOverlap = (2.0 * particleRadius - d) / 2.0;
-      p1.pos += halfOverlap * p2p1;
-      p2.pos += halfOverlap * p1p2;
+      // The heavier a particle is, the less it is affected.  (If the masses are equal, each particle
+      // provides half of the change in distance, and half of the change in relative velocity.)
+      const double share1 = p2.mass / (p1.mass + p2.mass),
+                   share2 = p1.mass / (p1.mass + p2.mass);
+
+      // Move the particles apart by the overlap distance.
+      const double overlap = p1.radius + p2.radius - d;
+      p1.pos += overlap * share1 * p2p1;
+      p2.pos += overlap * share2 * p1p2;
 
       // Calculate the speed at which the particles are approaching each other.
       const double impactVMag = vectDotProduct(p1.vel, p1p2) + vectDotProduct(p2.vel, p2p1);
@@ -755,12 +905,11 @@ namespace bigBang
       // against each other, instead of undergoing endless tiny collisions.
       const double coeff = (impactVMag < restingSpeed)? 0.0: reboundCoeff;
 
-      // Each particle provides half of the change in relative velocity.
-      const double reboundVMag = impactVMag * (1.0 + coeff) / 2.0;
+      const double reboundVMag = impactVMag * (1.0 + coeff);
 
       // Update p1 and p2 velocities.
-      p1.vel += reboundVMag * p2p1;
-      p2.vel += reboundVMag * p1p2;
+      p1.vel += reboundVMag * share1 * p2p1;
+      p2.vel += reboundVMag * share2 * p1p2;
    }
 }
 
