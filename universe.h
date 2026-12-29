@@ -66,6 +66,7 @@ namespace bigBang
          const double _maxInitialV       =  1.0  ,
          const double _initialRotation   =  0.0  ,
          const double _centralMass       =  0.0  ,
+         const bool   _accretion         = false ,
          const double _particleMass      =  1.0  ,
          const double _restingSpeed      =  1.0
       )
@@ -81,6 +82,7 @@ namespace bigBang
       restingSpeed(_restingSpeed)    ,
       wrapEdges(_wrapEdges)          ,
       wrapGravity(_wrapGravity)      ,
+      accretion(_accretion)          ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
@@ -103,6 +105,7 @@ namespace bigBang
       double     getReboundCoeff(void)   const {return reboundCoeff  ;}
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
+      bool       getAccretion(void)      const {return accretion     ;}
 
       // OpenGL display lists firstDigitList to firstDigitList + 9 must draw the digits 0 to 9 before
       // draw() is called (see createDigits() in "main.cpp").
@@ -126,10 +129,13 @@ namespace bigBang
       void findCopiesForces(void);
 
       void findClosePairs(const std::vector<particle> &);
+      void updateClosePairs(void);
       bool hasMovedFar(unsigned int i);
 
-      double centralBodyRadius(double mass) const;
-      void   absorbParticles(void);
+      double radiusOfMass(double mass) const;
+      void   mergeTouchingParticles(void);
+      void   absorbParticle(particle &, const particle &);
+      void   removeParticles(const std::vector<bool> &absorbed);
 
       void supportTouchingParticles(const double &timeStep);
       void resolveCollisions(void);
@@ -137,22 +143,22 @@ namespace bigBang
 
       void   updateLifeCycle(void);
       void   drawParticle(const particle &, double radius);
-      void   drawCentralMass(double metresPerPixel);
-      void   drawNumber(int n, const rec2vector &centre, double size, double metresPerPixel);
+      void   drawMass(const particle &, double metresPerPixel);
+      void   drawNumber(int n, const particle &, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
       double brightness(void);
 
       const unsigned int nParticles; // When the universe starts.  The number decreases if there is a
-                                     // central body, since that absorbs any particle it touches.
+                                     // central body, or if accretion is true.
 
       const double
       G,                 // (Nm^2 / kg^2) universal gravitational constant.
                          //   Chosen arbitrarily, but for consistent velocities,
                          //   needs to be inv-proportional to nParticles
                          //   (fewer particles need stronger gravity).
-      particleRadius,    // (m)  Of every particle except the central body, if there is one
-      particleMass  ,    // (kg)   (see worldArea in "universe.cpp").
+      particleRadius,    // (m)  Of every particle except the central body, if there is one, before
+      particleMass  ,    // (kg)   any have merged (see worldArea in "universe.cpp").
       maxInitialV   ,    // (m/s)
       initialRotation,   // Rate at which all the particles initially rotate together about the
                          //   centre, as a fraction of the rate that would balance gravity.
@@ -170,6 +176,9 @@ namespace bigBang
 
       const bool wrapGravity; // If true, and wrapEdges is true, gravity acts by every possible route
                               // instead of only the shortest (see copiesForce()).
+
+      const bool accretion; // If true, particles that touch merge into one, unless they approach
+                            // each other fast enough to rebound (see restingSpeed).
 
       rec2vector halfWorldDim; // (m) Distances from the centre of the window to its edges.
 
