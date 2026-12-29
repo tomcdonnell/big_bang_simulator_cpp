@@ -45,8 +45,8 @@ namespace
    const settingInfo infos[N_SETTINGS] =
    {
       {"Particles"      ,  2, 1000, 1.0 , "%.0f"    },
-      {"MinMass"        ,  1,   10, 1.0 , "%.0f"    },
-      {"MaxMass"        ,  1,   10, 1.0 , "%.0f kg" },
+      {"MinMass"        ,  1,   20, 1.0 , "%.0f"    },
+      {"MaxMass"        ,  1,   20, 1.0 , "%.0f kg" },
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f m/s"},
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"  },
       {"CentralMass"    ,  0,   20, 1.0 , "%.0f"    },
