@@ -31,11 +31,11 @@ namespace
 
    // All durations are in calls to simulate() (approx. 60 per second).
    const int
-   fadeInDuration    =   60, // Time taken for a new universe to appear.
-   fadeOutDuration   =  120, // Time taken for an old universe to disappear.
-   settledDuration   =  300, // Time for which to show a universe after it has become one clump.
-   maxLifeTime       = 7200, // Time after which to start again even if not settled.
-   clumpTestInterval =   30; // Time between tests for having become one clump.
+   fadeInDuration    =    60, // Time taken for a new universe to appear.
+   fadeOutDuration   =   120, // Time taken for an old universe to disappear.
+   settledDuration   =   300, // Time for which to show a universe after it has become one clump.
+   maxLifeTime       = 14400, // Time after which to start again even if not settled.
+   clumpTestInterval =    30; // Time between tests for having become one clump.
 
    const int maxPlacementAttempts = 500; // For each particle, when creating a universe.
 
