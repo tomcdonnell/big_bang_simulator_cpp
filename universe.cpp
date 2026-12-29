@@ -29,13 +29,14 @@ namespace
 
    const double worldArea = 1920.0 * 1080.0; // (m^2) Area of the visible part of the universe.
 
-   // All durations are in calls to simulate() (approx. 60 per second).
+   const double stepsPerMinute = 3600.0; // Calls to simulate().
+
+   // All durations are in calls to simulate().
    const int
-   fadeInDuration    =    60, // Time taken for a new universe to appear.
-   fadeOutDuration   =   120, // Time taken for an old universe to disappear.
-   settledDuration   =   300, // Time for which to show a universe after it has become one clump.
-   maxLifeTime       = 14400, // Time after which to start again even if not settled.
-   clumpTestInterval =    30; // Time between tests for having become one clump.
+   fadeInDuration    =   60, // Time taken for a new universe to appear.
+   fadeOutDuration   =  120, // Time taken for an old universe to disappear.
+   settledDuration   =  300, // Time for which to show a universe after it has become one clump.
+   clumpTestInterval =   30; // Time between tests for having become one clump.
 
    const int maxPlacementAttempts = 500; // For each particle, when creating a universe.
 
@@ -45,8 +46,8 @@ namespace
    digitHeight = 0.643;
 
    const double
-   numberSize        = 15.0, // (pixels) Font size of the numbers displayed on particles.
-   maxUnnumberedMass = 50.0; // Particles heavier than this many particles display their mass.
+   numberSize      = 15.0, // (pixels) Font size of the numbers displayed on particles.
+   minNumberedMass = 20.0; // Least mass for which a particle displays it, in initial masses.
 
    const int
    maxThreads             =   4, // Using more than this gives no further improvement in speed.
@@ -381,7 +382,7 @@ namespace bigBang
       {
          const bool isCentral = (i == 0 && centralMass > 0.0);
 
-         if (isCentral || pVectorOld[i].mass > maxUnnumberedMass * particleMass)
+         if (isCentral || pVectorOld[i].mass >= minNumberedMass * particleMass)
          {
             drawMass(pVectorOld[i], metresPerPixel);
          }
@@ -557,7 +558,10 @@ namespace bigBang
          nSettledSteps = (allVisibleInOneClump())? nSettledSteps + clumpTestInterval: 0;
       }
 
-      if (nSettledSteps >= settledDuration || nSteps >= maxLifeTime) nFadeOutSteps = 1;
+      if (nSettledSteps >= settledDuration || nSteps >= refreshPeriod * stepsPerMinute)
+      {
+         nFadeOutSteps = 1;
+      }
    }
 
    /*

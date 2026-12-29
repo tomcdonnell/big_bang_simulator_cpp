@@ -28,6 +28,7 @@ namespace bigBang
       GRAVITY        , // Value of G if the total mass is 100 kg (see universe::G).
       REBOUND_COEFF  ,
       SPEED_PERCENT  ,
+      REFRESH_PERIOD , // (minutes)
       ACCRETION      , // 0.0 = false, 1.0 = true.
       WRAP_EDGES     , // 0.0 = false, 1.0 = true.
       WRAP_GRAVITY   , // 0.0 = false, 1.0 = true.  Has no effect unless WRAP_EDGES is true.
