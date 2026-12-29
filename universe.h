@@ -67,6 +67,7 @@ namespace bigBang
          const double _initialRotation   =  0.0  ,
          const double _centralMass       =  0.0  ,
          const bool   _accretion         = false ,
+         const double _refreshPeriod     =  4.0  ,
          const double _particleMass      =  1.0  ,
          const double _restingSpeed      =  1.0
       )
@@ -83,6 +84,7 @@ namespace bigBang
       wrapEdges(_wrapEdges)          ,
       wrapGravity(_wrapGravity)      ,
       accretion(_accretion)          ,
+      refreshPeriod(_refreshPeriod)  ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
@@ -106,6 +108,7 @@ namespace bigBang
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
       bool       getAccretion(void)      const {return accretion     ;}
+      double     getRefreshPeriod(void)  const {return refreshPeriod ;}
 
       // OpenGL display lists firstDigitList to firstDigitList + 9 must draw the digits 0 to 9 before
       // draw() is called (see createDigits() in "main.cpp").
@@ -179,6 +182,9 @@ namespace bigBang
 
       const bool accretion; // If true, particles that touch merge into one, unless they approach
                             // each other fast enough to rebound (see restingSpeed).
+
+      const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
+                                  // even if the visible particles have not settled into one clump.
 
       rec2vector halfWorldDim; // (m) Distances from the centre of the window to its edges.
 

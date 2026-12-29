@@ -65,7 +65,8 @@ namespace
          loadSetting(MAX_INITIAL_V),
          loadSetting(INITIAL_ROTATION) / 100.0,
          loadSetting(CENTRAL_MASS),
-         loadSetting(ACCRETION) != 0.0
+         loadSetting(ACCRETION) != 0.0,
+         loadSetting(REFRESH_PERIOD)
       )
       {}
 
