@@ -252,7 +252,7 @@ namespace bigBang
       // that component of the displacement, and in the opposite direction.
       const double x = (nx + 0.5) * w,
                    y = (ny + 0.5) * h,
-                   k = -4.0 * (G * 2.0 * particleMass) / (w * h * sqrt(x * x + y * y));
+                   k = -4.0 * (G * particleMass * particleMass) / (w * h * sqrt(x * x + y * y));
 
       copiesForcesScale = rec2vector(n / w, n / h);
       copiesForces.resize((n + 1) * (n + 1));

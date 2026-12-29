@@ -47,7 +47,7 @@ namespace
       {"ParticleRadius" ,  1,   20, 1.0 , "%.0f"  },
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f"  },
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"},
-      {"Gravity"        ,  1,   40, 0.5 , "%.1f"  },
+      {"Gravity"        ,  1,   40, 1.0 , "%.0f"  },
       {"ReboundCoeff"   ,  0,  100, 0.01, "%.2f"  },
       {"SpeedPercent"   ,  5,   40, 5.0 , "%.0f%%"},
       {"WrapEdges"      ,  0,    1, 1.0 , NULL    },
