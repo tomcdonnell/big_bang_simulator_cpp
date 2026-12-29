@@ -18,6 +18,8 @@
 
 #include <assert.h>
 #include <omp.h>
+#include <stdio.h>
+#include <string.h>
 
 // File Scope Constants and Functions //////////////////////////////////////////////////////////////
 
@@ -36,6 +38,13 @@ namespace
    clumpTestInterval =   30; // Time between tests for having become one clump.
 
    const int maxPlacementAttempts = 500; // For each particle, when creating a universe.
+
+   // Dimensions of each digit drawn by the display lists (see createDigits() in "main.cpp").
+   const double
+   digitWidth  = 0.498, // Including the space between digits.
+   digitHeight = 0.643;
+
+   const double numberSize = 15.0; // (pixels) Font size of the number on the central body.
 
    const int
    maxThreads             =   4, // Using more than this gives no further improvement in speed.
@@ -355,13 +364,81 @@ namespace bigBang
 
    /*
     * Draw universe in new position.
-    * Particles smaller than minRadius are drawn at that size, so that they can always be seen.
+    * Particles with a radius of less than one pixel are drawn at that size, so that they can always
+    * be seen.
     */
-   void universe::draw(double minRadius)
+   void universe::draw(double metresPerPixel)
    {
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         drawParticle(pVectorOld[i], std::max(pVectorOld[i].radius, minRadius));
+         drawParticle(pVectorOld[i], std::max(pVectorOld[i].radius, metresPerPixel));
+      }
+
+      if (centralMass > 0.0) drawCentralMass(metresPerPixel);
+   }
+
+   /*
+    * Display the mass of the central body, as a multiple of the mass of a particle, at its centre.
+    */
+   void universe::drawCentralMass(double metresPerPixel)
+   {
+      const particle &sun     = pVectorOld[0];
+      const int       n       = (int)floor(sun.mass / particleMass + 0.5);
+      const int       nDigits = 1 + (int)floor(log10((double)std::max(1, n)));
+
+      // Just large enough to be read comfortably, whatever the size of the central body.
+      const double size = numberSize * metresPerPixel;
+
+      // In a very small window (eg. the Windows screensaver preview) it would hide too much.
+      if (nDigits * digitWidth * size > 0.2 * halfWorldDim.x) return;
+
+      const int nCopies = (wrapEdges)? 1: 0; // See drawParticle().
+
+      for (int x = -nCopies; x <= nCopies; ++x)
+      {
+         for (int y = -nCopies; y <= nCopies; ++y)
+         {
+            const rec2vector offset(x * 2.0 * halfWorldDim.x, y * 2.0 * halfWorldDim.y);
+
+            drawNumber(n, sun.pos + offset, size, metresPerPixel);
+         }
+      }
+   }
+
+   /*
+    * Draw the number in black with an outline the colour of the central body, so that it can be read
+    * even on the dark side of the central body, or where it extends past the edge.
+    */
+   void universe::drawNumber
+   (
+      int n, const rec2vector &centre, double size, double metresPerPixel
+   )
+   {
+      char text[16];
+      sprintf(text, "%d", n);
+
+      const int    length  = strlen(text);
+      const double left    = centre.x - 0.5 * size * digitWidth * length,
+                   bottom  = centre.y - 0.5 * size * digitHeight,
+                   outline = metresPerPixel;
+
+      glListBase(firstDigitList - '0');
+
+      const particle &sun = pVectorOld[0];
+
+      // Draw the outline by moving the number slightly in each of eight directions.
+      for (int i = 0; i <= 8; ++i)
+      {
+         const double angle = i * M_PI / 4.0,
+                      shift = (i < 8)? outline     : 0.0,
+                      shade = (i < 8)? brightness(): 0.0;
+
+         glColor3f(shade * sun.red, shade * sun.green, shade * sun.blue);
+         glPushMatrix();
+         glTranslated(left + shift * cos(angle), bottom + shift * sin(angle), 0.0);
+         glScaled(size, size, 1.0);
+         glCallLists(length, GL_UNSIGNED_BYTE, text);
+         glPopMatrix();
       }
    }
 

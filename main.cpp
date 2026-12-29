@@ -119,6 +119,7 @@ namespace
 
    int  choosePixelFormat(HDC);
    bool initOpenGl(view &);
+   void createDigits(HDC);
    void disableVsync(void);
 
    void mainLoop(void);
@@ -414,8 +415,33 @@ namespace
       if (v.glContext == NULL || !wglMakeCurrent(v.deviceContext, v.glContext)) return false;
 
       disableVsync();
+      createDigits(v.deviceContext);
 
       return true;
+   }
+
+   /*
+    * Create the display lists that universe::draw() uses to draw numbers.
+    * The digits are filled shapes, so they can be drawn at any size.
+    */
+   void createDigits(HDC deviceContext)
+   {
+      const HFONT font = CreateFontA
+      (
+         -100, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, ANSI_CHARSET, OUT_TT_ONLY_PRECIS,
+         CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, "Arial"
+      );
+
+      const HGDIOBJ     oldFont = SelectObject(deviceContext, font);
+      GLYPHMETRICSFLOAT metrics[10];
+
+      wglUseFontOutlinesA
+      (
+         deviceContext, '0', 10, universe::firstDigitList, 0.0, 0.0, WGL_FONT_POLYGONS, metrics
+      );
+
+      SelectObject(deviceContext, oldFont);
+      DeleteObject(font);
    }
 
    /*
@@ -497,7 +523,7 @@ namespace
 
       setupView(v);
 
-      v.U.draw(v.metresPerPixel); // Radius of at least one pixel.
+      v.U.draw(v.metresPerPixel);
 
       SwapBuffers(v.deviceContext);
    }

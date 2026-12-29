@@ -90,7 +90,7 @@ namespace bigBang
 
       void setShape(double aspectRatio); // Must be called before init().
       void init(void);
-      void draw(double minRadius);
+      void draw(double metresPerPixel);
       void simulate(double timeStep);
 
       rec2vector getHalfWorldDim(void)   const {return halfWorldDim  ;}
@@ -103,6 +103,10 @@ namespace bigBang
       double     getReboundCoeff(void)   const {return reboundCoeff  ;}
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
+
+      // OpenGL display lists firstDigitList to firstDigitList + 9 must draw the digits 0 to 9 before
+      // draw() is called (see createDigits() in "main.cpp").
+      enum {firstDigitList = 1};
 
     private:
 
@@ -133,6 +137,8 @@ namespace bigBang
 
       void   updateLifeCycle(void);
       void   drawParticle(const particle &, double radius);
+      void   drawCentralMass(double metresPerPixel);
+      void   drawNumber(int n, const rec2vector &centre, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
       double brightness(void);
