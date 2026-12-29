@@ -62,7 +62,8 @@ namespace
          loadSetting(REBOUND_COEFF),
          loadSetting(WRAP_EDGES)   != 0.0,
          loadSetting(WRAP_GRAVITY) != 0.0,
-         loadSetting(MAX_INITIAL_V)
+         loadSetting(MAX_INITIAL_V),
+         loadSetting(INITIAL_ROTATION) / 100.0
       )
       {}
 

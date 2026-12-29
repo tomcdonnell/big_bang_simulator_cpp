@@ -62,6 +62,7 @@ namespace bigBang
          const bool   _wrapEdges         = false ,
          const bool   _wrapGravity       = false ,
          const double _maxInitialV       =  1.0  ,
+         const double _initialRotation   =  0.0  ,
          const double _particleMass      =  1.0  ,
          const double _restingSpeed      =  1.0
       )
@@ -71,6 +72,7 @@ namespace bigBang
       particleRadius(_particleRadius),
       particleMass(_particleMass)    ,
       maxInitialV(_maxInitialV)      ,
+      initialRotation(_initialRotation),
       reboundCoeff(_reboundCoeff)    ,
       restingSpeed(_restingSpeed)    ,
       wrapEdges(_wrapEdges)          ,
@@ -91,6 +93,7 @@ namespace bigBang
       int        getNParticles(void)     const {return nParticles    ;}
       double     getParticleRadius(void) const {return particleRadius;}
       double     getMaxInitialV(void)    const {return maxInitialV   ;}
+      double getInitialRotation(void)    const {return initialRotation;}
       double     getReboundCoeff(void)   const {return reboundCoeff  ;}
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
@@ -106,6 +109,7 @@ namespace bigBang
       int  nSubStepsNeeded(double timeStep);
       void moveParticles(const double &timeStep);
 
+      void addRotation(void);
       void findCopiesForces(void);
 
       void findClosePairs(const std::vector<particle> &);
@@ -131,6 +135,9 @@ namespace bigBang
       particleRadius,    // (m) (see worldArea in "universe.cpp")
       particleMass  ,    // (kg)
       maxInitialV   ,    // (m/s)
+      initialRotation,   // Rate at which all the particles initially rotate together about the
+                         //   centre, as a fraction of the rate that would balance gravity.
+                         //   Has no effect if wrapEdges is true (see addRotation()).
       reboundCoeff  ,    // Speed at which particles separate after a collision, as a fraction of
                          //   the speed at which they approached (1.0 = perfectly elastic,
                          //   0.0 = no rebound).
