@@ -26,18 +26,24 @@ Windows runs the screensaver from wherever the file was when it was installed, s
 Settings
 --------
 
-The number of particles, their size, maximum initial velocity, initial rotation, gravity, bounciness and speed can be changed by clicking *Settings* in the Windows screensaver settings, by right-clicking `big_bang_simulator.scr` and choosing *Configure*, or by running:
+The settings can be changed by clicking *Settings* in the Windows screensaver settings, by right-clicking `big_bang_simulator.scr` and choosing *Configure*, or by running:
 
     .\big_bang_simulator.exe /c
 
-If *Wrap edges* is selected, opposite edges of the window are joined, so that a particle leaving through one edge returns through the opposite edge.  Gravity and collisions then act by the shortest route between particles, across the edges or not.
-
-If *Gravity acts in all directions* is also selected, gravity acts by every possible route instead of only the shortest, as if the window were surrounded by endless copies of itself.
-
 The settings apply to both the screensaver and the ordinary program, from the next time each is started.
 
-*Initial rotation* starts all the particles turning together about the centre, like a wheel.  At 100% the rotation is, on average, fast enough to balance gravity.  It has no effect if *Wrap edges* is selected.
+| Setting | Meaning |
+|---|---|
+| *Number of particles* | Each particle has a mass of 1 kg.  The time needed for the calculations grows with roughly the square of this number. |
+| *Particle radius* | Radius of every particle, in metres. |
+| *Max initial velocity* | The x and y components of each particle's initial velocity are random, and between plus and minus this value, in m/s. |
+| *Initial angular velocity* | Rotation of all the particles together about their centre of mass, like a wheel, as a percentage of the angular velocity at which rotation would, on average, balance gravity.  Has no effect when the 'Periodic boundary conditions' checkbox is checked. |
+| *Gravitational constant* | *G* in *F = Gm₁m₂/r²*, in Nm²/kg², if there are 100 particles.  *G* is scaled inversely with the number of particles, so that the total gravity does not depend on it. |
+| *Coefficient of restitution* | Speed at which particles separate after a collision, divided by the speed at which they approached.  0 is perfectly inelastic, and 1 is perfectly elastic.  Impacts slower than 1 m/s never rebound, so that particles can come to rest against each other. |
+| *Time scale* | Rate at which simulated time passes.  At 100%, one minute is simulated every second.  Changes only how quickly events are shown, not the physics. |
+| *Periodic boundary conditions* | Opposite edges of the window are joined, so that a particle leaving through one edge returns through the opposite edge.  Gravity and collisions act by the shortest path between particles, across the edges or not. |
+| *Gravity from all periodic images* | Gravity acts by every path across the edges instead of only the shortest, as if the window were surrounded by endless copies (images) of itself.  Available only if *Periodic boundary conditions* is selected. |
 
-Each run starts differently.  Unless *Wrap edges* is selected, particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump (or after two minutes), the universe fades out and a new one begins.
+Each run starts differently.  Unless *Periodic boundary conditions* is selected, particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump (or after two minutes), the universe fades out and a new one begins.
 
-The defaults for the settings (except speed) are the default values in the `universe` constructor in `universe.h`.  Settings that have not been changed in the settings window always use these.
+The defaults for the settings (except the time scale) are the default values in the `universe` constructor in `universe.h`.  Settings that have not been changed in the settings window always use these.
