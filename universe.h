@@ -99,6 +99,9 @@ namespace bigBang
       contactsTimeStep(0.0)
       {}
 
+      // Average of the random initial masses given to particles.
+      static double averageMass(double minMass, double maxMass);
+
       void setShape(double aspectRatio); // Must be called before init().
       void init(void);
       void draw(double metresPerPixel);
@@ -177,7 +180,8 @@ namespace bigBang
       unitRadius    ,    // (m)  Radius of a particle with a mass of 1 kg (see also worldArea in
                          //        "universe.cpp").  All particles have the same density.
       minMass       ,    // (kg) The initial mass of every particle except the central body, if there
-      maxMass       ,    // (kg)   is one, is random and between these.
+      maxMass       ,    // (kg)   is one, is random and between these (see randomMass() in
+                         //        "universe.cpp").
       maxInitialV   ,    // (m/s)
       initialRotation,   // Rate at which all the particles initially rotate together about the
                          //   centre, as a fraction of the rate that would balance gravity.

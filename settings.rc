@@ -28,8 +28,8 @@ BEGIN
    LTEXT   "Pa&rticle mass"             , -1, 8, 35, 92, 10
    CONTROL "", FIRST_CONTROL + 1, RANGE_SLIDER_CLASS, WS_TABSTOP, 102, 33, 512, 14
    RTEXT   "", FIRST_VALUE + 1, 612, 35, 40, 10
-   LTEXT   "The initial mass of each particle is random and between these.  They all have the same "
-           "density, with a radius of 2 m if the mass is 1 kg, and 5.4 m if it is 20 kg.",
+   LTEXT   "The initial mass of each particle is random and between these, with small masses more "
+           "likely.  The radius is 2 m if the mass is 1 kg, and 5.4 m if it is 20 kg.",
            -1, 107, 48, 545, 9
 
    LTEXT   "Max initial &velocity"      , -1, 8, 60, 92, 10

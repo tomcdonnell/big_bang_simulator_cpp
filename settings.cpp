@@ -133,7 +133,7 @@ namespace
        case GAS_DRAG       : return U.getGasDrag() * 1000.0;
        case GAS_HALF_LIFE  : return U.getGasHalfLife() / 60.0;
        case GRAVITY        : return U.getG() * U.getNParticles()
-                                    * (U.getMinMass() + U.getMaxMass()) / 2.0 / 100.0;
+                                    * U.averageMass(U.getMinMass(), U.getMaxMass()) / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
        case REFRESH_PERIOD : return U.getRefreshPeriod();
        case ACCRETION      : return U.getAccretion();
