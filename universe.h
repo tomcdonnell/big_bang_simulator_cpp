@@ -55,7 +55,7 @@ namespace bigBang
        */
       universe
       (
-         const double _G                 =  5.0  ,
+         const double _G                 = 10.0  ,
          const int    _nParticles        = 100   ,
          const double _particleRadius    =  4.0  ,
          const double _reboundCoeff      =  0.0  ,
@@ -243,8 +243,8 @@ namespace bigBang
       // they overlap slightly.
       const double r = std::max(d, 2.0 * particleRadius);
 
-      // The magnitude of the force is (G * 2.0 * particleMass) / (r * r).
-      return displacement * ((G * 2.0 * particleMass) / (r * r * d));
+      // The magnitude of the force is (G * particleMass * particleMass) / (r * r).
+      return displacement * ((G * particleMass * particleMass) / (r * r * d));
    }
 
    /*
