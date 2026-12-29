@@ -81,7 +81,8 @@ namespace
       {
          const double n           = loadSetting(N_PARTICLES),
                       centralMass = loadSetting(CENTRAL_MASS),
-                      averageMass = (loadSetting(MIN_MASS) + loadSetting(MAX_MASS)) / 2.0;
+                      averageMass =
+                         universe::averageMass(loadSetting(MIN_MASS), loadSetting(MAX_MASS));
 
          return averageMass * ((centralMass > 0.0)? (n - 1.0) * (1.0 + centralMass): n);
       }

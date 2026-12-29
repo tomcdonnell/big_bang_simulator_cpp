@@ -41,6 +41,11 @@ namespace
    // Part of the radius of a particle that may be outside another when they overlap 'entirely'.
    const double maxProtrusion = 0.5;
 
+   // The number of particles of each mass is initially proportional to pow(mass, -massExponent), so
+   // small masses are more likely than large ones.  This value is that expected for bodies that
+   // repeatedly collide and break up, such as asteroids (Dohnanyi 1969).  It must not be 1.0 or 2.0.
+   const double massExponent = 11.0 / 6.0;
+
    const int maxPlacementAttempts = 500; // For each particle, when creating a universe.
 
    // Dimensions of each digit drawn by the display lists (see createDigits() in "main.cpp").
@@ -57,6 +62,20 @@ namespace
    const int
    maxThreads             =   4, // Using more than this gives no further improvement in speed.
    minParticlesForThreads = 200; // With fewer than this, starting the threads is not worthwhile.
+
+   /*
+    * Return a random mass between minMass and maxMass, distributed as described at massExponent.
+    */
+   double randomMass(double minMass, double maxMass)
+   {
+      if (minMass >= maxMass) return minMass;
+
+      // The fraction of particles lighter than a given mass varies linearly with pow(mass, k).
+      const double k    = 1.0 - massExponent,
+                   mass = pow(random(pow(maxMass, k), pow(minMass, k)), 1.0 / k);
+
+      return std::max(minMass, std::min(mass, maxMass)); // Prevent rounding errors.
+   }
 
    /*
     * Set the colour of the particle to a random hue.
@@ -261,7 +280,7 @@ namespace bigBang
    {
       for (unsigned int i = (centralMass > 0.0)? 1: 0; i < pVectorOld.size(); ++i)
       {
-         pVectorOld[i].mass   = (minMass < maxMass)? random(minMass, maxMass): minMass;
+         pVectorOld[i].mass   = randomMass(minMass, maxMass);
          pVectorOld[i].radius = radiusOfMass(pVectorOld[i].mass);
       }
    }
@@ -797,6 +816,20 @@ namespace bigBang
       }
 
       pVectorNew[0].vel -= momentum / sun.mass;
+   }
+
+   /*
+    * Return the average of the masses returned by randomMass().
+    */
+   double universe::averageMass(double minMass, double maxMass)
+   {
+      if (minMass >= maxMass) return minMass;
+
+      // The integral of (mass * number) divided by the integral of number.
+      const double k = 1.0 - massExponent;
+
+      return (pow(maxMass, k + 1.0) - pow(minMass, k + 1.0)) / (k + 1.0)
+           / ((pow(maxMass, k      ) - pow(minMass, k      )) /  k       );
    }
 
    /*
