@@ -44,7 +44,9 @@ namespace
    digitWidth  = 0.498, // Including the space between digits.
    digitHeight = 0.643;
 
-   const double numberSize = 15.0; // (pixels) Font size of the number on the central body.
+   const double
+   numberSize        = 15.0, // (pixels) Font size of the numbers displayed on particles.
+   maxUnnumberedMass = 50.0; // Particles heavier than this many particles display their mass.
 
    const int
    maxThreads             =   4, // Using more than this gives no further improvement in speed.
@@ -136,7 +138,7 @@ namespace bigBang
          if (isCentral)
          {
             pVectorOld[i].mass   = centralMass * (nParticles - 1) * particleMass;
-            pVectorOld[i].radius = centralBodyRadius(pVectorOld[i].mass);
+            pVectorOld[i].radius = radiusOfMass(pVectorOld[i].mass);
             pVectorOld[i].pos    = rec2vector(0.0, 0.0);
             pVectorOld[i].vel    = rec2vector(0.0, 0.0);
 
@@ -374,19 +376,28 @@ namespace bigBang
          drawParticle(pVectorOld[i], std::max(pVectorOld[i].radius, metresPerPixel));
       }
 
-      if (centralMass > 0.0) drawCentralMass(metresPerPixel);
+      // Do this last, so that no number is hidden by another particle.
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
+      {
+         const bool isCentral = (i == 0 && centralMass > 0.0);
+
+         if (isCentral || pVectorOld[i].mass > maxUnnumberedMass * particleMass)
+         {
+            drawMass(pVectorOld[i], metresPerPixel);
+         }
+      }
    }
 
    /*
-    * Display the mass of the central body, as a multiple of the mass of a particle, at its centre.
+    * Display the mass of the particle at its centre, as a multiple of the mass that each particle
+    * has initially.
     */
-   void universe::drawCentralMass(double metresPerPixel)
+   void universe::drawMass(const particle &p, double metresPerPixel)
    {
-      const particle &sun     = pVectorOld[0];
-      const int       n       = (int)floor(sun.mass / particleMass + 0.5);
-      const int       nDigits = 1 + (int)floor(log10((double)std::max(1, n)));
+      const int n       = (int)floor(p.mass / particleMass + 0.5),
+                nDigits = 1 + (int)floor(log10((double)std::max(1, n)));
 
-      // Just large enough to be read comfortably, whatever the size of the central body.
+      // Just large enough to be read comfortably, whatever the size of the particle.
       const double size = numberSize * metresPerPixel;
 
       // In a very small window (eg. the Windows screensaver preview) it would hide too much.
@@ -398,33 +409,36 @@ namespace bigBang
       {
          for (int y = -nCopies; y <= nCopies; ++y)
          {
-            const rec2vector offset(x * 2.0 * halfWorldDim.x, y * 2.0 * halfWorldDim.y);
+            particle copy = p;
+            copy.pos.x += x * 2.0 * halfWorldDim.x;
+            copy.pos.y += y * 2.0 * halfWorldDim.y;
 
-            drawNumber(n, sun.pos + offset, size, metresPerPixel);
+            drawNumber(n, copy, size, metresPerPixel);
          }
       }
    }
 
    /*
-    * Draw the number in black with an outline the colour of the central body, so that it can be read
-    * even on the dark side of the central body, or where it extends past the edge.
+    * Draw the number in black with an outline the colour of the particle, so that it can be read
+    * even on the dark side of the particle, or where it extends past the edge.  If the colour is too
+    * dark for black to be seen against it (eg. blue), the outline is paler.
     */
-   void universe::drawNumber
-   (
-      int n, const rec2vector &centre, double size, double metresPerPixel
-   )
+   void universe::drawNumber(int n, const particle &p, double size, double metresPerPixel)
    {
       char text[16];
       sprintf(text, "%d", n);
 
       const int    length  = strlen(text);
-      const double left    = centre.x - 0.5 * size * digitWidth * length,
-                   bottom  = centre.y - 0.5 * size * digitHeight,
+      const double left    = p.pos.x - 0.5 * size * digitWidth * length,
+                   bottom  = p.pos.y - 0.5 * size * digitHeight,
                    outline = metresPerPixel;
 
-      glListBase(firstDigitList - '0');
+      // Find the fraction of white that must be mixed with the colour.
+      const double minLuminance = 0.8, // That of the central body.
+                   luminance    = 0.30 * p.red + 0.59 * p.green + 0.11 * p.blue,
+                   white        = std::max(0.0, (minLuminance - luminance) / (1.0 - luminance));
 
-      const particle &sun = pVectorOld[0];
+      glListBase(firstDigitList - '0');
 
       // Draw the outline by moving the number slightly in each of eight directions.
       for (int i = 0; i <= 8; ++i)
@@ -433,7 +447,12 @@ namespace bigBang
                       shift = (i < 8)? outline     : 0.0,
                       shade = (i < 8)? brightness(): 0.0;
 
-         glColor3f(shade * sun.red, shade * sun.green, shade * sun.blue);
+         glColor3f
+         (
+            shade * (white + (1.0 - white) * p.red  ),
+            shade * (white + (1.0 - white) * p.green),
+            shade * (white + (1.0 - white) * p.blue )
+         );
          glPushMatrix();
          glTranslated(left + shift * cos(angle), bottom + shift * sin(angle), 0.0);
          glScaled(size, size, 1.0);
@@ -480,7 +499,7 @@ namespace bigBang
       for (int i = 0; i < nSubSteps; ++i)
       {
          moveParticles(timeStep / nSubSteps);
-         if (centralMass > 0.0) absorbParticles();
+         mergeTouchingParticles();
          resolveCollisions();
 
          if (wrapEdges)
@@ -674,7 +693,8 @@ namespace bigBang
          pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / pVectorOld[i].mass) * timeStep;
       }
 
-      supportTouchingParticles(timeStep);
+      // If accretion is true, particles that would rest against each other instead merge.
+      if (!accretion) supportTouchingParticles(timeStep);
 
       // Set new positions.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
@@ -684,46 +704,112 @@ namespace bigBang
    }
 
    /*
-    * Return the radius of the central body, given its mass.
-    * Its density is that of the other particles, so its volume is proportional to its mass.
+    * Return the radius of a particle, given its mass.
+    * All particles have the same density, so volume is proportional to mass.
     */
-   double universe::centralBodyRadius(double mass) const
+   double universe::radiusOfMass(double mass) const
    {
       return particleRadius * pow(mass / particleMass, 1.0 / 3.0);
    }
 
    /*
-    * Remove from the universe every particle in the NEW array that is touching the central body, and
-    * add its mass to that of the central body.
+    * Merge particles in the NEW array that are touching, if either is the central body, or if
+    * accretion is true and they approached each other too slowly to rebound.
+    */
+   void universe::mergeTouchingParticles(void)
+   {
+      std::vector<bool> absorbed(pVectorNew.size(), false),
+                        merged(pVectorNew.size(), false);
+
+      if (centralMass > 0.0)
+      {
+         for (unsigned int i = 1; i < pVectorNew.size(); ++i)
+         {
+            if (detectParticleOverlap(pVectorNew[0], pVectorNew[i]))
+            {
+               absorbParticle(pVectorNew[0], pVectorNew[i]);
+               absorbed[i] = true;
+            }
+         }
+      }
+
+      if (accretion)
+      {
+         updateClosePairs();
+
+         for (unsigned int k = 0; k < closePairs.size(); ++k)
+         {
+            const unsigned int i = closePairs[k].first,
+                               j = closePairs[k].second;
+
+            // A particle merges no more than once in each step, since its OLD velocity then no
+            // longer applies.  The particles of a large clump soon all merge.
+            if (absorbed[i] || absorbed[j] || merged[i] || merged[j]) continue;
+
+            if (!detectParticleOverlap(pVectorNew[i], pVectorNew[j])) continue;
+
+            const rec2vector d = displacement(pVectorOld[i], pVectorOld[j]);
+
+            // The OLD velocities must be used, since strong gravity can make even resting particles
+            // approach each other faster than this in the NEW array.
+            if
+            (
+               vectDotProduct(pVectorOld[i].vel - pVectorOld[j].vel, d)
+               >= restingSpeed * magnitude(d) && magnitude(d) > 0.0
+            )
+            {
+               continue; // This is a real collision, and is left for resolveCollisions().
+            }
+
+            absorbParticle(pVectorNew[i], pVectorNew[j]);
+            merged[i]   = true;
+            absorbed[j] = true;
+         }
+      }
+
+      removeParticles(absorbed);
+   }
+
+   /*
+    * Add particle p2 to p1.  (Particle p2 must then be removed.)
     *
     * This is a perfectly inelastic collision, so the total mass, the total momentum, and the centre
     * of mass are unchanged.  The kinetic energy lost would become heat, and the angular momentum lost
-    * would become rotation of the central body about its own axis.  Neither of these is simulated.
+    * would become rotation of the particle about its own axis.  Neither of these is simulated.
     */
-   void universe::absorbParticles(void)
+   void universe::absorbParticle(particle &p1, const particle &p2)
    {
-      particle                  &sun = pVectorNew[0];
-      std::vector<unsigned int>  newIndex(pVectorNew.size(), 0); // 0 if absorbed.
-      unsigned int               nLeft = 1;
+      const double share = p2.mass / (p1.mass + p2.mass);
 
-      for (unsigned int i = 1; i < pVectorNew.size(); ++i)
+      p1.pos += share * displacement(p1, p2);
+      p1.vel += share * (p2.vel - p1.vel);
+
+      // Keep the colour of the heavier particle.
+      if (p2.mass > p1.mass)
       {
-         const particle p = pVectorNew[i];
+         p1.red   = p2.red;
+         p1.green = p2.green;
+         p1.blue  = p2.blue;
+      }
 
-         if (detectParticleOverlap(sun, p))
-         {
-            const double share = p.mass / (sun.mass + p.mass);
+      p1.mass   += p2.mass;
+      p1.radius  = radiusOfMass(p1.mass);
+   }
 
-            sun.pos    += share * displacement(sun, p);
-            sun.vel    += share * (p.vel - sun.vel);
-            sun.mass   += p.mass;
-            sun.radius  = centralBodyRadius(sun.mass);
-         }
-         else
-         {
-            newIndex[i]         = nLeft;
-            pVectorNew[nLeft++] = p;
-         }
+   /*
+    * Remove from the universe each particle i for which absorbed[i] is true.
+    */
+   void universe::removeParticles(const std::vector<bool> &absorbed)
+   {
+      std::vector<unsigned int> newIndex(pVectorNew.size(), 0);
+      unsigned int              nLeft = 0;
+
+      for (unsigned int i = 0; i < pVectorNew.size(); ++i)
+      {
+         if (absorbed[i]) continue;
+
+         newIndex[i]         = nLeft;
+         pVectorNew[nLeft++] = pVectorNew[i];
       }
 
       if (nLeft == pVectorNew.size()) return;
@@ -739,10 +825,12 @@ namespace bigBang
       for (unsigned int k = 0; k < contacts.size(); ++k)
       {
          contact c = contacts[k];
+
+         if (absorbed[c.i] || absorbed[c.j]) continue;
+
          c.i = newIndex[c.i];
          c.j = newIndex[c.j];
-
-         if (c.i != 0 && c.j != 0) contacts[nContacts++] = c;
+         contacts[nContacts++] = c;
       }
 
       contacts.resize(nContacts);
@@ -778,6 +866,21 @@ namespace bigBang
             {
                closePairs.push_back(std::make_pair(i, j));
             }
+         }
+      }
+   }
+
+   /*
+    * Find the close pairs again if any particle in the NEW array has moved far.
+    */
+   void universe::updateClosePairs(void)
+   {
+      for (unsigned int i = 0; i < pVectorNew.size(); ++i)
+      {
+         if (hasMovedFar(i))
+         {
+            findClosePairs(pVectorNew);
+            return;
          }
       }
    }
@@ -908,14 +1011,7 @@ namespace bigBang
    {
       const int maxPasses = 20;
 
-      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
-      {
-         if (hasMovedFar(i))
-         {
-            findClosePairs(pVectorNew);
-            break;
-         }
-      }
+      updateClosePairs();
 
       for (int pass = 0; pass < maxPasses; ++pass)
       {

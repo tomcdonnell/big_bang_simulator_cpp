@@ -64,7 +64,8 @@ namespace
          loadSetting(WRAP_GRAVITY) != 0.0,
          loadSetting(MAX_INITIAL_V),
          loadSetting(INITIAL_ROTATION) / 100.0,
-         loadSetting(CENTRAL_MASS)
+         loadSetting(CENTRAL_MASS),
+         loadSetting(ACCRETION) != 0.0
       )
       {}
 

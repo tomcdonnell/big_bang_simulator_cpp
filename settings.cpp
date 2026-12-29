@@ -51,6 +51,7 @@ namespace
       {"Gravity"        ,  1,   40, 1.0 , "%.0f"    },
       {"ReboundCoeff"   ,  0,  100, 0.01, "%.2f"    },
       {"SpeedPercent"   ,  5,   40, 5.0 , "%.0f%%"  },
+      {"Accretion"      ,  0,    1, 1.0 , NULL      },
       {"WrapEdges"      ,  0,    1, 1.0 , NULL      },
       {"WrapGravity"    ,  0,    1, 1.0 , NULL      }
    };
@@ -121,6 +122,7 @@ namespace
        case CENTRAL_MASS   : return U.getCentralMass();
        case GRAVITY        : return U.getG() * U.getNParticles() / 100.0;
        case REBOUND_COEFF  : return U.getReboundCoeff();
+       case ACCRETION      : return U.getAccretion();
        case WRAP_EDGES     : return U.getWrapEdges();
        case WRAP_GRAVITY   : return U.getWrapGravity();
        default             : return 100.0; // SPEED_PERCENT
