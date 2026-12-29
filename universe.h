@@ -106,6 +106,7 @@ namespace bigBang
       void init(void);
       void draw(double metresPerPixel);
       void simulate(double timeStep);
+      bool hasEnded(void) const; // If true, either init() should be called, or this deleted.
 
       rec2vector getHalfWorldDim(void)   const {return halfWorldDim  ;}
       double     getG(void)              const {return G             ;}

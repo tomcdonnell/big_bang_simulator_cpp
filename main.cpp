@@ -18,6 +18,7 @@
 // Includes ////////////////////////////////////////////////////////////////////////////////////////
 
 #include "lib_tom_cpp/vector.h"
+#include "scenarios.h"
 #include "settings.h"
 #include "universe.h"
 
@@ -52,47 +53,30 @@ namespace
       deviceContext(NULL),
       glContext(NULL)    ,
       metresPerPixel(1.0),
-      timeStep(loadSetting(SPEED_PERCENT) / 100.0), // 1.0 is normal speed.
-      U
-      (
-         // Make the total gravity independent of the total mass.
-         loadSetting(GRAVITY) * 100.0 / totalMass(),
-         (int)loadSetting(N_PARTICLES),
-         2.0, // (m) Radius of a particle with a mass of 1 kg.
-         loadSetting(REBOUND_COEFF),
-         loadSetting(WRAP_EDGES)   != 0.0,
-         loadSetting(WRAP_GRAVITY) != 0.0,
-         loadSetting(MAX_INITIAL_V),
-         loadSetting(INITIAL_ROTATION) / 100.0,
-         loadSetting(CENTRAL_MASS),
-         loadSetting(ACCRETION) != 0.0,
-         loadSetting(REFRESH_PERIOD),
-         loadSetting(GAS_DRAG) / 1000.0,
-         loadSetting(GAS_HALF_LIFE) * 60.0,
-         loadSetting(MIN_MASS),
-         loadSetting(MAX_MASS)
-      )
-      {}
-
-      /*
-       * Return the total mass (kg) of the particles, on average, since their masses are random.
-       */
-      static double totalMass(void)
+      U(NULL)
       {
-         const double n           = loadSetting(N_PARTICLES),
-                      centralMass = loadSetting(CENTRAL_MASS),
-                      averageMass =
-                         universe::averageMass(loadSetting(MIN_MASS), loadSetting(MAX_MASS));
+         for (int id = 0; id < N_SETTINGS; ++id) settings[id] = loadSetting((settingId)id);
 
-         return averageMass * ((centralMass > 0.0)? (n - 1.0) * (1.0 + centralMass): n);
+         createUniverse();
       }
 
-      HWND     window;
-      HDC      deviceContext;
-      HGLRC    glContext;
-      double   metresPerPixel,
-               timeStep;       // Time simulated per frame.
-      universe U;
+      ~view(void) {delete U;}
+
+      void createUniverse(void);
+      void restartUniverse(void);
+
+      double timeStep(void) const {return settings[SPEED_PERCENT] / 100.0;} // Simulated per frame.
+
+      HWND      window;
+      HDC       deviceContext;
+      HGLRC     glContext;
+      double    metresPerPixel,
+                settings[N_SETTINGS]; // Indexed by settingId.
+      universe *U;
+
+    private:
+      view(const view &);            // Not implemented, since each view has its own window.
+      view &operator=(const view &); //
    };
 }
 
@@ -136,6 +120,66 @@ namespace
 
    bool             shouldEndScreensaver(HWND, UINT, WPARAM, LPARAM);
    LRESULT CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
+}
+
+// Function Definitions ////////////////////////////////////////////////////////////////////////////
+
+namespace
+{
+   /*
+    * Replace the universe with a new one, which may have random settings.
+    * The functions setShape() and init() of the new one must then be called.
+    */
+   void view::createUniverse(void)
+   {
+      const double *s = settings;
+
+      if (s[RANDOMIZE] != 0.0) chooseRandomSettings(settings);
+
+      // Make the total gravity independent of the total mass (on average, since masses are random).
+      const double averageMass = universe::averageMass(s[MIN_MASS], s[MAX_MASS]),
+                   totalMass   =
+                      (s[CENTRAL_MASS] > 0.0)?
+                      averageMass * (s[N_PARTICLES] - 1.0) * (1.0 + s[CENTRAL_MASS]):
+                      averageMass *  s[N_PARTICLES];
+
+      delete U;
+
+      U = new universe
+      (
+         s[GRAVITY] * 100.0 / totalMass,
+         (int)s[N_PARTICLES],
+         2.0, // (m) Radius of a particle with a mass of 1 kg.
+         s[REBOUND_COEFF],
+         s[WRAP_EDGES]   != 0.0,
+         s[WRAP_GRAVITY] != 0.0,
+         s[MAX_INITIAL_V],
+         s[INITIAL_ROTATION] / 100.0,
+         s[CENTRAL_MASS],
+         s[ACCRETION] != 0.0,
+         s[REFRESH_PERIOD],
+         s[GAS_DRAG] / 1000.0,
+         s[GAS_HALF_LIFE] * 60.0,
+         s[MIN_MASS],
+         s[MAX_MASS]
+      );
+   }
+
+   /*
+    * Begin again, with new random settings if that option is selected.
+    */
+   void view::restartUniverse(void)
+   {
+      if (settings[RANDOMIZE] != 0.0)
+      {
+         const rec2vector halfWorldDim = U->getHalfWorldDim();
+
+         createUniverse();
+         U->setShape(halfWorldDim.x / halfWorldDim.y);
+      }
+
+      U->init();
+   }
 }
 
 // Main Function Definition ////////////////////////////////////////////////////////////////////////
@@ -317,7 +361,7 @@ namespace
       RECT r;
       GetClientRect(v->window, &r);
       reshape(*v, r.right, r.bottom);
-      v->U.init();
+      v->U->init();
 
       ShowWindow(v->window, SW_SHOW);
 
@@ -513,8 +557,11 @@ namespace
 
          for (unsigned int i = 0; i < views.size(); ++i)
          {
-            views[i]->U.simulate(views[i]->timeStep);
-            display(*views[i]);
+            view &v = *views[i];
+
+            v.U->simulate(v.timeStep());
+            if (v.U->hasEnded()) v.restartUniverse();
+            display(v);
          }
       }
    }
@@ -530,7 +577,7 @@ namespace
 
       setupView(v);
 
-      v.U.draw(v.metresPerPixel);
+      v.U->draw(v.metresPerPixel);
 
       SwapBuffers(v.deviceContext);
    }
@@ -542,8 +589,8 @@ namespace
    {
       if (w <= 0 || h <= 0) return; // Window has been minimised.
 
-      v.U.setShape((double)w / h);
-      v.metresPerPixel = 2.0 * v.U.getHalfWorldDim().x / w;
+      v.U->setShape((double)w / h);
+      v.metresPerPixel = 2.0 * v.U->getHalfWorldDim().x / w;
 
       wglMakeCurrent(v.deviceContext, v.glContext);
       glViewport(0, 0, w, h);
@@ -555,7 +602,7 @@ namespace
     */
    void setupView(const view &v)
    {
-      const rec2vector halfWorldDim = v.U.getHalfWorldDim();
+      const rec2vector halfWorldDim = v.U->getHalfWorldDim();
 
       glMatrixMode(GL_PROJECTION);
       glLoadIdentity();

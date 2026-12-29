@@ -58,7 +58,8 @@ namespace
       {"RefreshPeriod"  ,  1,   60, 1.0 , "%.0f min"},
       {"Accretion"      ,  0,    1, 1.0 , NULL      },
       {"WrapEdges"      ,  0,    1, 1.0 , NULL      },
-      {"WrapGravity"    ,  0,    1, 1.0 , NULL      }
+      {"WrapGravity"    ,  0,    1, 1.0 , NULL      },
+      {"Randomize"      ,  0,    1, 1.0 , NULL      }
    };
 
    double defaultValue(int id);
@@ -139,7 +140,8 @@ namespace
        case ACCRETION      : return U.getAccretion();
        case WRAP_EDGES     : return U.getWrapEdges();
        case WRAP_GRAVITY   : return U.getWrapGravity();
-       default             : return 100.0; // SPEED_PERCENT
+       case SPEED_PERCENT  : return 100.0;
+       default             : return 0.0; // RANDOMIZE
       }
    }
 
@@ -302,21 +304,35 @@ namespace
    /*
     * Prevent settings from being changed if they have no effect.  WRAP_GRAVITY has an effect only if
     * WRAP_EDGES is selected, and INITIAL_ROTATION and GAS_DRAG only if it is not.  GAS_DRAG also
-    * needs a central body, and GAS_HALF_LIFE needs gas drag.
+    * needs a central body, and GAS_HALF_LIFE needs gas drag.  If RANDOMIZE is selected, only the
+    * settings that chooseRandomSettings() does not change have an effect.
     */
    void enableControls(HWND window)
    {
-      const bool wrapEdges = (getPosition(window, WRAP_EDGES) == 1),
+      const bool randomize = (getPosition(window, RANDOMIZE ) == 1),
+                 wrapEdges = (getPosition(window, WRAP_EDGES) == 1),
                  gasOrbits = (!wrapEdges && getPosition(window, CENTRAL_MASS) > 0),
                  gasDrags  = (gasOrbits && getPosition(window, GAS_DRAG) > 0);
 
-      EnableWindow(GetDlgItem(window, FIRST_CONTROL + WRAP_GRAVITY    ),  wrapEdges);
-      EnableWindow(GetDlgItem(window, FIRST_CONTROL + INITIAL_ROTATION), !wrapEdges);
-      EnableWindow(GetDlgItem(window, FIRST_VALUE   + INITIAL_ROTATION), !wrapEdges);
-      EnableWindow(GetDlgItem(window, FIRST_CONTROL + GAS_DRAG        ),  gasOrbits);
-      EnableWindow(GetDlgItem(window, FIRST_VALUE   + GAS_DRAG        ),  gasOrbits);
-      EnableWindow(GetDlgItem(window, FIRST_CONTROL + GAS_HALF_LIFE   ),  gasDrags);
-      EnableWindow(GetDlgItem(window, FIRST_VALUE   + GAS_HALF_LIFE   ),  gasDrags);
+      for (int id = 0; id < N_SETTINGS; ++id)
+      {
+         bool enabled = !randomize;
+
+         switch (id)
+         {
+          case SPEED_PERCENT   :
+          case REFRESH_PERIOD  :
+          case RANDOMIZE       : enabled = true;                    break;
+          case WRAP_GRAVITY    : enabled = enabled &&  wrapEdges;   break;
+          case INITIAL_ROTATION: enabled = enabled && !wrapEdges;   break;
+          case GAS_DRAG        : enabled = enabled &&  gasOrbits;   break;
+          case GAS_HALF_LIFE   : enabled = enabled &&  gasDrags;    break;
+         }
+
+         // Some settings have no control or value of their own, in which case nothing happens.
+         EnableWindow(GetDlgItem(window, FIRST_CONTROL + id), enabled);
+         EnableWindow(GetDlgItem(window, FIRST_VALUE   + id), enabled);
+      }
    }
 
    /*
@@ -363,6 +379,7 @@ namespace
             return TRUE;
 
           case FIRST_CONTROL + WRAP_EDGES:
+          case FIRST_CONTROL + RANDOMIZE:
             enableControls(window);
             return TRUE;
 

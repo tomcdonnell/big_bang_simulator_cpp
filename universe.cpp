@@ -587,7 +587,7 @@ namespace bigBang
 
    /*
     * Once all the visible particles have settled into one clump, or the universe has become too old,
-    * fade out and then start a new universe.
+    * fade out.
     */
    void universe::updateLifeCycle(void)
    {
@@ -595,8 +595,7 @@ namespace bigBang
 
       if (nFadeOutSteps > 0)
       {
-         if (++nFadeOutSteps > fadeOutDuration) init();
-
+         ++nFadeOutSteps;
          return;
       }
 
@@ -609,6 +608,14 @@ namespace bigBang
       {
          nFadeOutSteps = 1;
       }
+   }
+
+   /*
+    * Return true once the universe has completely faded out.
+    */
+   bool universe::hasEnded(void) const
+   {
+      return nFadeOutSteps > fadeOutDuration;
    }
 
    /*
