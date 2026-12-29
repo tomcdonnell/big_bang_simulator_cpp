@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <commctrl.h>
 
+#include "range_slider.h"
 #include "settings_ids.h"
 
 #define SLIDER_STYLE (TBS_HORZ | TBS_NOTICKS | WS_TABSTOP)
@@ -21,17 +22,14 @@ BEGIN
    LTEXT   "&Number of particles"       , -1, 8, 10, 92, 10
    CONTROL "", FIRST_CONTROL + 0, TRACKBAR_CLASS, SLIDER_STYLE, 102, 8, 512, 14
    RTEXT   "", FIRST_VALUE + 0, 616, 10, 36, 10
-   LTEXT   "The average mass of the particles is 1 kg.  The time needed for the calculations grows "
-           "with roughly the square of this number.",
+   LTEXT   "The time needed for the calculations grows with roughly the square of this number.",
            -1, 107, 23, 545, 9
 
-   LTEXT   "Particle &radius (min, max)", -1, 8, 35, 92, 10
-   CONTROL "", FIRST_CONTROL + 1, TRACKBAR_CLASS, SLIDER_STYLE, 102, 33, 236, 14
-   RTEXT   "", FIRST_VALUE + 1, 336, 35, 26, 10
-   CONTROL "", FIRST_CONTROL + 2, TRACKBAR_CLASS, SLIDER_STYLE, 378, 33, 236, 14
-   RTEXT   "", FIRST_VALUE + 2, 616, 35, 36, 10
-   LTEXT   "The initial radius of each particle is random and between these.  They all have the "
-           "same density, so mass is proportional to the cube of the radius.",
+   LTEXT   "Pa&rticle mass"             , -1, 8, 35, 92, 10
+   CONTROL "", FIRST_CONTROL + 1, RANGE_SLIDER_CLASS, WS_TABSTOP, 102, 33, 512, 14
+   RTEXT   "", FIRST_VALUE + 1, 612, 35, 40, 10
+   LTEXT   "The initial mass of each particle is random and between these.  They all have the same "
+           "density, with a radius of 2 m if the mass is 1 kg, and 4.3 m if it is 10 kg.",
            -1, 107, 48, 545, 9
 
    LTEXT   "Max initial &velocity"      , -1, 8, 60, 92, 10

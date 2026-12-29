@@ -18,11 +18,12 @@
 namespace bigBang
 {
    // The order must match that of the table in "settings.cpp", and of the controls in "settings.rc".
+   // (There is no control for MAX_MASS, since that for MIN_MASS sets both.)
    enum settingId
    {
       N_PARTICLES    ,
-      MIN_RADIUS     , // The initial radius of each particle is random and between these.  Neither
-      MAX_RADIUS     , //   can be moved past the other in the settings window.
+      MIN_MASS       , // (kg) The initial mass of each particle is random and between these, which
+      MAX_MASS       , // (kg)   share one slider that has two handles.
       MAX_INITIAL_V  , // Greatest initial velocity in each of the x and y directions.
       INITIAL_ROTATION, // Percentage of the rate that would balance gravity.
       CENTRAL_MASS   , // Multiple of the total mass of the other particles.
