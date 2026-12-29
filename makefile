@@ -7,8 +7,9 @@ TARGET      = big_bang_simulator.exe
 SCREENSAVER = $(TARGET:.exe=.scr)
 LIBS        = -static -mwindows -lglu32 -lopengl32 -lgdi32 -lwinmm -lcomctl32 -luxtheme
 
-SOURCES = main.cpp range_slider.cpp settings.cpp universe.cpp
-HEADERS = range_slider.h settings.h settings_ids.h universe.h lib_tom_cpp/vector.h lib_tom_cpp/misc.h
+SOURCES = main.cpp range_slider.cpp scenarios.cpp settings.cpp universe.cpp
+HEADERS = range_slider.h scenarios.h settings.h settings_ids.h universe.h lib_tom_cpp/vector.h \
+          lib_tom_cpp/misc.h
 
 # A screensaver is an ordinary program with a different filename extension.
 all: $(TARGET) $(SCREENSAVER)
