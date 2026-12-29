@@ -21,7 +21,8 @@ namespace bigBang
    enum settingId
    {
       N_PARTICLES    ,
-      PARTICLE_RADIUS,
+      MIN_RADIUS     , // The initial radius of each particle is random and between these.  Neither
+      MAX_RADIUS     , //   can be moved past the other in the settings window.
       MAX_INITIAL_V  , // Greatest initial velocity in each of the x and y directions.
       INITIAL_ROTATION, // Percentage of the rate that would balance gravity.
       CENTRAL_MASS   , // Multiple of the total mass of the other particles.

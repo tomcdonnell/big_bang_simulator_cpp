@@ -58,7 +58,7 @@ namespace
          // Make the total gravity independent of the total mass.
          loadSetting(GRAVITY) * 100.0 / totalMass(),
          (int)loadSetting(N_PARTICLES),
-         loadSetting(PARTICLE_RADIUS),
+         loadSetting(MAX_RADIUS),
          loadSetting(REBOUND_COEFF),
          loadSetting(WRAP_EDGES)   != 0.0,
          loadSetting(WRAP_GRAVITY) != 0.0,
@@ -68,12 +68,13 @@ namespace
          loadSetting(ACCRETION) != 0.0,
          loadSetting(REFRESH_PERIOD),
          loadSetting(GAS_DRAG) / 1000.0,
-         loadSetting(GAS_HALF_LIFE) * 60.0
+         loadSetting(GAS_HALF_LIFE) * 60.0,
+         loadSetting(MIN_RADIUS)
       )
       {}
 
       /*
-       * Return the total mass (kg) of the particles, each of which has a mass of 1 kg except the
+       * Return the total mass (kg) of the particles, whose average mass is 1 kg, not including the
        * central body, if there is one.
        */
       static double totalMass(void)
