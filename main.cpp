@@ -161,7 +161,8 @@ namespace
          s[GAS_DRAG] / 1000.0,
          s[GAS_HALF_LIFE] * 60.0,
          s[MIN_MASS],
-         s[MAX_MASS]
+         s[MAX_MASS],
+         s[STELLAR_EVOLUTION] != 0.0
       );
    }
 

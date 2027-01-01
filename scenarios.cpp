@@ -124,20 +124,21 @@ namespace bigBang
    {
       const scenario &s = scenarios[chooseScenario()];
 
-      settings[N_PARTICLES     ] = (int)randomValue(s.nParticles);
-      settings[MIN_MASS        ] = 1.0;
-      settings[MAX_MASS        ] = randomValue(s.maxMass);
-      settings[UNIT_RADIUS     ] = 2.0;
-      settings[MAX_INITIAL_V   ] = randomValue(s.maxInitialV);
-      settings[INITIAL_ROTATION] = randomValue(s.initialRotation);
-      settings[CENTRAL_MASS    ] = randomValue(s.centralMass);
-      settings[GAS_DRAG        ] = randomValue(s.gasDrag);
-      settings[GAS_HALF_LIFE   ] = randomValue(s.gasHalfLife);
-      settings[GRAVITY         ] = randomValue(s.gravity);
-      settings[REBOUND_COEFF   ] = randomValue(s.reboundCoeff);
-      settings[ACCRETION       ] = (s.accretion)? 1.0: 0.0;
-      settings[WRAP_EDGES      ] = (s.wrapEdges)? 1.0: 0.0;
-      settings[WRAP_GRAVITY    ] = (s.wrapEdges)? 1.0: 0.0;
+      settings[N_PARTICLES      ] = (int)randomValue(s.nParticles);
+      settings[MIN_MASS         ] = 1.0;
+      settings[MAX_MASS         ] = randomValue(s.maxMass);
+      settings[UNIT_RADIUS      ] = 2.0;
+      settings[MAX_INITIAL_V    ] = randomValue(s.maxInitialV);
+      settings[INITIAL_ROTATION ] = randomValue(s.initialRotation);
+      settings[CENTRAL_MASS     ] = randomValue(s.centralMass);
+      settings[GAS_DRAG         ] = randomValue(s.gasDrag);
+      settings[GAS_HALF_LIFE    ] = randomValue(s.gasHalfLife);
+      settings[GRAVITY          ] = randomValue(s.gravity);
+      settings[REBOUND_COEFF    ] = randomValue(s.reboundCoeff);
+      settings[ACCRETION        ] = (s.accretion)? 1.0: 0.0;
+      settings[STELLAR_EVOLUTION] = 1.0;
+      settings[WRAP_EDGES       ] = (s.wrapEdges)? 1.0: 0.0;
+      settings[WRAP_GRAVITY     ] = (s.wrapEdges)? 1.0: 0.0;
    }
 }
 

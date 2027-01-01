@@ -44,23 +44,24 @@ namespace
 
    const settingInfo infos[N_SETTINGS] =
    {
-      {"Particles"      ,  2, 1000, 1.0 , "%.0f"    },
-      {"MinMass"        ,  1,   20, 1.0 , "%.0f"    },
-      {"MaxMass"        ,  1,   20, 1.0 , "%.0f kg" },
-      {"UnitRadius"     ,  1,  100, 1.0 , "%.0f m"  },
-      {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f m/s"},
-      {"InitialRotation",  0,   20, 5.0 , "%.0f%%"  },
-      {"CentralMass"    ,  0,   20, 1.0 , "%.0f"    },
-      {"GasDrag"        ,  0,   50, 0.1 , "%.1f g/s"},
-      {"GasHalfLife"    ,  0,  120, 1.0 , "%.0f min"},
-      {"Gravity"        ,  1,   40, 1.0 , "%.0f"    },
-      {"ReboundCoeff"   ,  0,  100, 0.01, "%.2f"    },
-      {"SpeedPercent"   ,  5,   40, 5.0 , "%.0f%%"  },
-      {"RefreshPeriod"  ,  1,   60, 1.0 , "%.0f min"},
-      {"Accretion"      ,  0,    1, 1.0 , NULL      },
-      {"WrapEdges"      ,  0,    1, 1.0 , NULL      },
-      {"WrapGravity"    ,  0,    1, 1.0 , NULL      },
-      {"Randomize"      ,  0,    1, 1.0 , NULL      }
+      {"Particles"        ,  2, 1000, 1.0 , "%.0f"    },
+      {"MinMass"          ,  1,   20, 1.0 , "%.0f"    },
+      {"MaxMass"          ,  1,   20, 1.0 , "%.0f kg" },
+      {"UnitRadius"       ,  1,  100, 1.0 , "%.0f m"  },
+      {"MaxInitialV"      ,  0,   50, 0.1 , "%.1f m/s"},
+      {"InitialRotation"  ,  0,   20, 5.0 , "%.0f%%"  },
+      {"CentralMass"      ,  0,   20, 1.0 , "%.0f"    },
+      {"GasDrag"          ,  0,   50, 0.1 , "%.1f g/s"},
+      {"GasHalfLife"      ,  0,  120, 1.0 , "%.0f min"},
+      {"Gravity"          ,  1,   40, 1.0 , "%.0f"    },
+      {"ReboundCoeff"     ,  0,  100, 0.01, "%.2f"    },
+      {"SpeedPercent"     ,  5,   40, 5.0 , "%.0f%%"  },
+      {"RefreshPeriod"    ,  1,   60, 1.0 , "%.0f min"},
+      {"Accretion"        ,  0,    1, 1.0 , NULL      },
+      {"StellarEvolution" ,  0,    1, 1.0 , NULL      },
+      {"WrapEdges"        ,  0,    1, 1.0 , NULL      },
+      {"WrapGravity"      ,  0,    1, 1.0 , NULL      },
+      {"Randomize"        ,  0,    1, 1.0 , NULL      }
    };
 
    double defaultValue(int id);
@@ -126,23 +127,24 @@ namespace
 
       switch (id)
       {
-       case N_PARTICLES    : return U.getNParticles();
-       case MIN_MASS       : return U.getMinMass();
-       case MAX_MASS       : return U.getMaxMass();
-       case UNIT_RADIUS    : return U.getUnitRadius();
-       case MAX_INITIAL_V  : return U.getMaxInitialV();
-       case INITIAL_ROTATION: return U.getInitialRotation() * 100.0;
-       case CENTRAL_MASS   : return U.getCentralMass();
-       case GAS_DRAG       : return U.getGasDrag() * 1000.0;
-       case GAS_HALF_LIFE  : return U.getGasHalfLife() / 60.0;
-       case GRAVITY        : return U.getG() * U.getNParticles()
+       case N_PARTICLES      : return U.getNParticles();
+       case MIN_MASS         : return U.getMinMass();
+       case MAX_MASS         : return U.getMaxMass();
+       case UNIT_RADIUS      : return U.getUnitRadius();
+       case MAX_INITIAL_V    : return U.getMaxInitialV();
+       case INITIAL_ROTATION : return U.getInitialRotation() * 100.0;
+       case CENTRAL_MASS     : return U.getCentralMass();
+       case GAS_DRAG         : return U.getGasDrag() * 1000.0;
+       case GAS_HALF_LIFE    : return U.getGasHalfLife() / 60.0;
+       case GRAVITY          : return U.getG() * U.getNParticles()
                                     * U.averageMass(U.getMinMass(), U.getMaxMass()) / 100.0;
-       case REBOUND_COEFF  : return U.getReboundCoeff();
-       case REFRESH_PERIOD : return U.getRefreshPeriod();
-       case ACCRETION      : return U.getAccretion();
-       case WRAP_EDGES     : return U.getWrapEdges();
-       case WRAP_GRAVITY   : return U.getWrapGravity();
-       case SPEED_PERCENT  : return 100.0;
+       case REBOUND_COEFF    : return U.getReboundCoeff();
+       case REFRESH_PERIOD   : return U.getRefreshPeriod();
+       case ACCRETION        : return U.getAccretion();
+       case STELLAR_EVOLUTION: return U.getStellarEvolution();
+       case WRAP_EDGES       : return U.getWrapEdges();
+       case WRAP_GRAVITY     : return U.getWrapGravity();
+       case SPEED_PERCENT    : return 100.0;
        default             : return 0.0; // RANDOMIZE
       }
    }
@@ -367,10 +369,12 @@ namespace
          enableControls(window);
          return TRUE;
 
+
        case WM_HSCROLL:
          displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL);
          enableControls(window);
          return TRUE;
+
 
        case WM_COMMAND:
          switch (LOWORD(wParam))
