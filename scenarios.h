@@ -17,8 +17,8 @@
 
 namespace bigBang
 {
-   // Replace all the settings that affect the physics.  The others are SPEED_PERCENT, REFRESH_PERIOD
-   // and RANDOMIZE, and are not changed.
+   // Replace all the settings that affect the physics.  The others are SPEED_PERCENT,
+   // REFRESH_PERIOD, SHOW_MASSES and RANDOMIZE, and are not changed.
    void chooseRandomSettings(double settings[N_SETTINGS]);
 }
 

@@ -61,6 +61,7 @@ namespace
       {"StellarEvolution" ,  0,    1, 1.0 , NULL      },
       {"WrapEdges"        ,  0,    1, 1.0 , NULL      },
       {"WrapGravity"      ,  0,    1, 1.0 , NULL      },
+      {"ShowMasses"       ,  0,    1, 1.0 , NULL      },
       {"Randomize"        ,  0,    1, 1.0 , NULL      }
    };
 
@@ -144,6 +145,7 @@ namespace
        case STELLAR_EVOLUTION: return U.getStellarEvolution();
        case WRAP_EDGES       : return U.getWrapEdges();
        case WRAP_GRAVITY     : return U.getWrapGravity();
+       case SHOW_MASSES      : return U.getShowMasses();
        case SPEED_PERCENT    : return 100.0;
        default             : return 0.0; // RANDOMIZE
       }
@@ -326,6 +328,7 @@ namespace
          {
           case SPEED_PERCENT   :
           case REFRESH_PERIOD  :
+          case SHOW_MASSES     :
           case RANDOMIZE       : enabled = true;                    break;
           case WRAP_GRAVITY    : enabled = enabled &&  wrapEdges;   break;
           case INITIAL_ROTATION: enabled = enabled && !wrapEdges;   break;

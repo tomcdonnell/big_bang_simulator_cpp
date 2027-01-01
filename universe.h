@@ -82,6 +82,7 @@ namespace bigBang
          const double _minMass           =  1.0  ,
          const double _maxMass           =  1.0  ,
          const bool   _stellarEvolution  = false ,
+         const bool   _showMasses        = true  ,
          const double _restingSpeed      =  1.0
       )
       :
@@ -99,6 +100,7 @@ namespace bigBang
       wrapGravity(_wrapGravity)      ,
       accretion(_accretion)          ,
       stellarEvolution(_stellarEvolution),
+      showMasses(_showMasses)        ,
       refreshPeriod(_refreshPeriod)  ,
       gasDrag(_gasDrag)              ,
       gasHalfLife(_gasHalfLife)      ,
@@ -136,6 +138,7 @@ namespace bigBang
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
       bool       getAccretion(void)      const {return accretion     ;}
       bool getStellarEvolution(void)     const {return stellarEvolution;}
+      bool       getShowMasses(void)     const {return showMasses    ;}
       double     getRefreshPeriod(void)  const {return refreshPeriod ;}
       double     getGasDrag(void)        const {return gasDrag       ;}
       double     getGasHalfLife(void)    const {return gasHalfLife   ;}
@@ -237,6 +240,7 @@ namespace bigBang
 
       const bool stellarEvolution; // If true, clumps that grow large enough become stars, and then
                                    // black holes (see evolveStars()).
+      const bool showMasses;       // If true, black holes and heavy particles display their masses.
 
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.
