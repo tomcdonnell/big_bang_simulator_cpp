@@ -47,8 +47,9 @@ namespace
    // Part of the radius of a particle that may be outside another when they overlap 'entirely'.
    const double maxProtrusion = 0.5;
 
-   // This is much slower than real light, so that black holes are large enough to see.  At the
-   // default value of G, it makes them about ten times as dense as other particles.
+   // This is much slower than real light, so that black holes are large enough to see.  If the
+   // gravitational constant in the settings window is 10, it makes them about ten times as dense as
+   // other particles.
    const double lightSpeed = 14.0; // (m/s)
 
    // The gas around a black hole glows only when matter is being absorbed.  Its brightness depends
