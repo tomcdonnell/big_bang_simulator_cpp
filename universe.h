@@ -31,7 +31,8 @@ namespace bigBang
       double     mass,             // (kg)
                  radius;           // (m)
       float      red, green, blue; // Range [0.0, 1.0].
-      double     hue;              // (radians) Distinguishes the particle from others.
+      double     colourPosition;   // Determines its colour as a planet (see colourOfPlanet() in
+                                   //   "universe.cpp").  Range [0.0, 1.0].
       double     spin;             // (kg m^2/s) Angular momentum of the particles that it absorbed.
                                    //   Not displayed, but released by a supernova.
       unsigned int nParts;         // Number of the original particles that it contains.
