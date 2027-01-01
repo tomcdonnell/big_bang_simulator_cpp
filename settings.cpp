@@ -47,6 +47,7 @@ namespace
       {"Particles"      ,  2, 1000, 1.0 , "%.0f"    },
       {"MinMass"        ,  1,   20, 1.0 , "%.0f"    },
       {"MaxMass"        ,  1,   20, 1.0 , "%.0f kg" },
+      {"UnitRadius"     ,  1,  100, 1.0 , "%.0f m"  },
       {"MaxInitialV"    ,  0,   50, 0.1 , "%.1f m/s"},
       {"InitialRotation",  0,   20, 5.0 , "%.0f%%"  },
       {"CentralMass"    ,  0,   20, 1.0 , "%.0f"    },
@@ -128,6 +129,7 @@ namespace
        case N_PARTICLES    : return U.getNParticles();
        case MIN_MASS       : return U.getMinMass();
        case MAX_MASS       : return U.getMaxMass();
+       case UNIT_RADIUS    : return U.getUnitRadius();
        case MAX_INITIAL_V  : return U.getMaxInitialV();
        case INITIAL_ROTATION: return U.getInitialRotation() * 100.0;
        case CENTRAL_MASS   : return U.getCentralMass();

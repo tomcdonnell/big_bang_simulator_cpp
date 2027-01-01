@@ -111,6 +111,7 @@ namespace bigBang
       rec2vector getHalfWorldDim(void)   const {return halfWorldDim  ;}
       double     getG(void)              const {return G             ;}
       int        getNParticles(void)     const {return nParticles    ;}
+      double     getUnitRadius(void)     const {return unitRadius    ;}
       double     getMinMass(void)        const {return minMass       ;}
       double     getMaxMass(void)        const {return maxMass       ;}
       double     getMaxInitialV(void)    const {return maxInitialV   ;}
