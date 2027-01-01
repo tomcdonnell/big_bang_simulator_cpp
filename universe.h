@@ -98,26 +98,30 @@ namespace bigBang
 
       /*
        * Constructor.
+       *
+       * The default G is that for which the gravitational constant displayed in the settings
+       * window, which is for a total mass of 100 kg, is 1.  It must be changed if the default
+       * number of particles or range of masses is.
        */
       universe
       (
-         const double _G                 = 10.0  ,
-         const int    _nParticles        = 100   ,
+         const double _G                 = 100.0 / (1000.0 * averageMass(1.0, 20.0)),
+         const int    _nParticles        = 1000  ,
          const double _unitRadius        =  2.0  ,
-         const double _reboundCoeff      =  0.0  ,
-         const bool   _wrapEdges         = false ,
-         const bool   _wrapGravity       = false ,
-         const double _maxInitialV       =  1.0  ,
+         const double _reboundCoeff      =  0.1  ,
+         const bool   _wrapEdges         = true  ,
+         const bool   _wrapGravity       = true  ,
+         const double _maxInitialV       =  0.0  ,
          const double _initialRotation   =  0.0  ,
          const double _centralMass       =  0.0  ,
          const bool   _accretion         = false ,
-         const double _refreshPeriod     =  4.0  ,
+         const double _refreshPeriod     = 60.0  ,
          const double _gasDrag           =  0.0  ,
          const double _gasHalfLife       =  0.0  ,
          const double _minMass           =  1.0  ,
-         const double _maxMass           =  1.0  ,
-         const bool   _stellarEvolution  = false ,
-         const bool   _showMasses        = true  ,
+         const double _maxMass           = 20.0  ,
+         const bool   _stellarEvolution  = true  ,
+         const bool   _showMasses        = false ,
          const double _restingSpeed      =  1.0
       )
       :
