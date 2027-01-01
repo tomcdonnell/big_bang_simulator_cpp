@@ -109,7 +109,7 @@ BEGIN
            -1, 20, 298, 632, 9
 
    AUTOCHECKBOX "Stellar &evolution", FIRST_CONTROL + 14, 8, 309, 644, 10
-   LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 625 kg the clump becomes a "
+   LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 1000 kg the clump becomes a "
            "star, which changes from blue to red, and the heaviest (3000 kg) collapse into black holes.",
            -1, 20, 320, 632, 9
 
