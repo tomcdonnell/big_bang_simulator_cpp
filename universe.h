@@ -62,6 +62,21 @@ namespace bigBang
    };
 
    /*
+    * Working space for calculating the gravity between one particle and each of the n others.  Each
+    * quantity has an array of its own, so that the processor can calculate two at once.
+    */
+   class gravityData
+   {
+    public:
+      gravityData(int n): dx(n), dy(n), strengths(n), us(n), vs(n), corners(n) {}
+
+      std::vector<double> dx, dy,    // (m) Displacement to each of the others.
+                          strengths, // (N/m) Force / distance.
+                          us, vs;    // Position within a grid square (see sumGravityOfCopies()).
+      std::vector<int>    corners;   // Index of one corner of that grid square.
+   };
+
+   /*
     * Two particles that are touching, or very nearly so.
     */
    class contact
@@ -172,11 +187,13 @@ namespace bigBang
       inline rec2vector       displacement(const particle &, const particle &) const;
       inline rec2vector             gravForce(const rec2vector &displacement, double massProduct,
                                                   double minDistance) const;
-      inline rec2vector           copiesForce(const rec2vector &displacement) const;
       inline bool       detectParticleOverlap(const particle &, const particle &);
 
       int  nSubStepsNeeded(double timeStep);
+      void findGravity(int i, gravityData &) const;
       void findForces(void);
+      rec2vector sumGravity(int i, const gravityData &) const;
+      rec2vector sumGravityOfCopies(int i, gravityData &) const;
       void moveParticles(const double &timeStep);
       void applyGasDrag(double timeStep);
 
@@ -265,7 +282,7 @@ namespace bigBang
                             // distances are measured by the shortest route (across edges or not).
 
       const bool wrapGravity; // If true, and wrapEdges is true, gravity acts by every possible route
-                              // instead of only the shortest (see copiesForce()).
+                              // instead of only the shortest (see sumGravityOfCopies()).
 
       const bool accretion; // If true, particles pass into each other, unless they approach fast
                             // enough to rebound (see restingSpeed), and merge into one when the
@@ -307,10 +324,15 @@ namespace bigBang
       double                  maxAcceleration; //   greatest acceleration (m/s^2) due to these forces,
                                                //   when last calculated.
 
+      // Copies of data from the OLD array, for use by findForces().
+      std::vector<double> positionsX, positionsY, masses, radii;
+
       double previousTimeStep; // Duration of the last (smaller) step simulated, or 0.0 if none.
 
-      // Used only if wrapGravity is true.  Values of copiesForce() for a grid of displacements ranging
-      // from -halfWorldDim to halfWorldDim, with nCopiesForcesIntervals intervals in each direction.
+      // Used only if wrapGravity is true.  For each of a grid of displacements between two particles,
+      // the total force on one, for each kg^2 of the product of their masses, due to all the copies
+      // of the other except the nearest (see sumGravityOfCopies()).  The displacements range from
+      // -halfWorldDim to halfWorldDim, with nCopiesForcesIntervals intervals in each direction.
       enum {nCopiesForcesIntervals = 192};
       std::vector<rec2vector> copiesForces;
       rec2vector              copiesForcesScale; // Number of intervals per metre.
@@ -391,37 +413,6 @@ namespace bigBang
 
       // The magnitude of the force is (G * massProduct) / (r * r).
       return displacement * ((G * massProduct) / (r * r * d));
-   }
-
-   /*
-    * If wrapGravity is true, a particle is attracted to another not only by the shortest route, but
-    * by every route that crosses the edges of the window any number of times.  This is the same as if
-    * the window were surrounded by endless copies of itself.  Return the total force, for each
-    * kg^2 of the product of their masses, due to all the copies of the other particle except the
-    * nearest, given the shortest displacement to it.
-    * This varies smoothly, so can be found accurately from the nearest values in the grid.
-    */
-   inline rec2vector universe::copiesForce(const rec2vector &displacement) const
-   {
-      const int    n = nCopiesForcesIntervals;
-      const double x = (displacement.x + halfWorldDim.x) * copiesForcesScale.x,
-                   y = (displacement.y + halfWorldDim.y) * copiesForcesScale.y;
-      const int    i = std::max(0, std::min((int)x, n - 1)),
-                   j = std::max(0, std::min((int)y, n - 1));
-      const double u = x - i,
-                   v = y - j;
-
-      // Find the weighted mean of the values at the four corners of the grid square.
-      const rec2vector *f1  = &copiesForces[j * (n + 1) + i],
-                       *f2  = f1 + n + 1;
-      const double      w11 = (1.0 - u) * (1.0 - v), w12 = u * (1.0 - v),
-                        w21 = (1.0 - u) *        v , w22 = u *        v ;
-
-      return rec2vector
-      (
-         w11 * f1[0].x + w12 * f1[1].x + w21 * f2[0].x + w22 * f2[1].x,
-         w11 * f1[0].y + w12 * f1[1].y + w21 * f2[0].y + w22 * f2[1].y
-      );
    }
 
    /*

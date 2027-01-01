@@ -17,6 +17,7 @@
 #include <iostream>
 
 #include <assert.h>
+#include <emmintrin.h>
 #include <omp.h>
 #include <stdio.h>
 #include <string.h>
@@ -647,7 +648,7 @@ namespace bigBang
    }
 
    /*
-    * Calculate the grid of forces used by copiesForce().
+    * Calculate the grid of forces used by sumGravityOfCopies().
     */
    void universe::findCopiesForces(void)
    {
@@ -1046,6 +1047,156 @@ namespace bigBang
    }
 
    /*
+    * For each particle j in the OLD array, find the displacement to it from particle i, and the
+    * strength of the gravity between them, which is the force divided by the distance.  (The
+    * displacement is zero for particle i itself, so there is no force.)
+    *
+    * This does the same as displacement() and gravForce(), but the loops are simple enough for the
+    * compiler to use instructions that process two particles at once.
+    */
+   void universe::findGravity(int i, gravityData &data) const
+   {
+      const int           n         = pVectorOld.size();
+      const double *const xs        = &positionsX[0],
+                   *const ys        = &positionsY[0],
+                   *const ms        = &masses[0],
+                   *const rs        = &radii[0];
+      double       *const dx        = &data.dx[0],
+                   *const dy        = &data.dy[0],
+                   *const strengths = &data.strengths[0];
+      const double        x         = xs[i],
+                          y         = ys[i],
+                          m         = ms[i],
+                          r         = rs[i],
+                          g         = G;
+
+      #pragma omp simd
+      for (int j = 0; j < n; ++j)
+      {
+         dx[j] = xs[j] - x;
+         dy[j] = ys[j] - y;
+      }
+
+      if (wrapEdges)
+      {
+         const double halfW = halfWorldDim.x, w = 2.0 * halfW,
+                      halfH = halfWorldDim.y, h = 2.0 * halfH;
+
+         #pragma omp simd
+         for (int j = 0; j < n; ++j)
+         {
+            const double a = dx[j],
+                         b = dy[j];
+
+            dx[j] = a - ((a > halfW)? w: 0.0) + ((a < -halfW)? w: 0.0);
+            dy[j] = b - ((b > halfH)? h: 0.0) + ((b < -halfH)? h: 0.0);
+         }
+      }
+
+      #pragma omp simd
+      for (int j = 0; j < n; ++j)
+      {
+         const double d           = sqrt(dx[j] * dx[j] + dy[j] * dy[j]),
+                      minDistance = r + rs[j],
+                      limited     = (d < minDistance)? minDistance: d,
+                      divisor     = limited * limited * d;
+
+         strengths[j] = (g * (m * ms[j])) / ((divisor > 0.0)? divisor: 1.0);
+      }
+   }
+
+   /*
+    * Return the total force on particle i due to the gravity found by findGravity().
+    */
+   rec2vector universe::sumGravity(int i, const gravityData &data) const
+   {
+      const int  n = pVectorOld.size();
+      rec2vector sum(0.0, 0.0);
+
+      for (int j = 0; j < n; ++j)
+      {
+         if (j != i) sum += rec2vector(data.dx[j], data.dy[j]) * data.strengths[j];
+      }
+
+      return sum;
+   }
+
+   /*
+    * As for sumGravity(), but for when wrapGravity is true.
+    *
+    * A particle is then attracted to another not only by the shortest route, but by every route
+    * that crosses the edges of the window any number of times.  This is the same as if the window
+    * were surrounded by endless copies of itself.  The force due to all the copies of a particle except
+    * the nearest varies smoothly with the displacement to the nearest, so can be found accurately
+    * from the nearest values in the grid (see findCopiesForces()).
+    */
+   rec2vector universe::sumGravityOfCopies(int i, gravityData &data) const
+   {
+      const int           n       = pVectorOld.size(),
+                          nCells  = nCopiesForcesIntervals; // In each row and column of the grid.
+      const double *const dx      = &data.dx[0],
+                   *const dy      = &data.dy[0];
+      double       *const us      = &data.us[0],
+                   *const vs      = &data.vs[0];
+      int          *const corners = &data.corners[0];
+      const double        halfW   = halfWorldDim.x,
+                          halfH   = halfWorldDim.y,
+                          scaleX  = copiesForcesScale.x,
+                          scaleY  = copiesForcesScale.y;
+
+      // Find the grid square that contains each displacement, and the position within that square.
+      #pragma omp simd
+      for (int j = 0; j < n; ++j)
+      {
+         const double x = (dx[j] + halfW) * scaleX,
+                      y = (dy[j] + halfH) * scaleY;
+
+         int col = (int)x,
+             row = (int)y;
+
+         col = (col < nCells - 1)? col: nCells - 1;
+         row = (row < nCells - 1)? row: nCells - 1;
+         col = (col > 0)? col: 0;
+         row = (row > 0)? row: 0;
+
+         us[j]      = x - col;
+         vs[j]      = y - row;
+         corners[j] = row * (nCells + 1) + col;
+      }
+
+      // Each variable of type __m128d holds both the x and y components of a vector, so that one
+      // instruction can process both.
+      __m128d sum = _mm_setzero_pd();
+
+      for (int j = 0; j < n; ++j)
+      {
+         if (j == i) continue;
+
+         // Find the weighted mean of the values at the four corners of the grid square.
+         const double *const f1 = &copiesForces[corners[j]].x,
+                      *const f2 = &copiesForces[corners[j] + nCells + 1].x;
+         const double        u  = us[j],
+                             v  = vs[j];
+
+         const __m128d
+         v11     = _mm_mul_pd(_mm_set1_pd((1.0 - u) * (1.0 - v)), _mm_loadu_pd(f1    )),
+         v12     = _mm_mul_pd(_mm_set1_pd(       u  * (1.0 - v)), _mm_loadu_pd(f1 + 2)),
+         v21     = _mm_mul_pd(_mm_set1_pd((1.0 - u) *        v ), _mm_loadu_pd(f2    )),
+         v22     = _mm_mul_pd(_mm_set1_pd(       u  *        v ), _mm_loadu_pd(f2 + 2)),
+         mean    = _mm_add_pd(_mm_add_pd(_mm_add_pd(v11, v12), v21), v22),
+         nearest = _mm_mul_pd(_mm_set1_pd(data.strengths[j]), _mm_set_pd(dy[j], dx[j])),
+         copies  = _mm_mul_pd(_mm_set1_pd(masses[i] * masses[j]), mean);
+
+         sum = _mm_add_pd(_mm_add_pd(sum, nearest), copies);
+      }
+
+      double components[2];
+      _mm_storeu_pd(components, sum);
+
+      return rec2vector(components[0], components[1]);
+   }
+
+   /*
     * Calculate the gravitational force on each particle in the OLD array.
     */
    void universe::findForces(void)
@@ -1058,29 +1209,37 @@ namespace bigBang
       const int n        = pVectorOld.size(),
                 nThreads = (n < minParticlesForThreads)? 1: std::min(maxThreads, omp_get_num_procs());
 
-      #pragma omp parallel for schedule(static) num_threads(nThreads)
+      // The processor can do each calculation for two particles at once if the data is in separate
+      // arrays.  This is also faster because the rest of each particle need not be read.
+      positionsX.resize(n);
+      positionsY.resize(n);
+      masses    .resize(n);
+      radii     .resize(n);
+
       for (int i = 0; i < n; ++i)
       {
-         rec2vector sum(0.0, 0.0);
+         positionsX[i] = pVectorOld[i].pos.x;
+         positionsY[i] = pVectorOld[i].pos.y;
+         masses    [i] = pVectorOld[i].mass;
+         radii     [i] = pVectorOld[i].radius;
+      }
 
-         for (int j = 0; j < n; ++j)
+      #pragma omp parallel num_threads(nThreads)
+      {
+         gravityData data(n);
+
+         #pragma omp for schedule(static)
+         for (int i = 0; i < n; ++i)
          {
-            if (j == i) continue;
+            findGravity(i, data);
 
-            const particle   &p1          = pVectorOld[i],
-                             &p2          = pVectorOld[j];
-            const rec2vector  d           = displacement(p1, p2);
-            const double      massProduct = p1.mass * p2.mass;
-
-            sum += gravForce(d, massProduct, p1.radius + p2.radius);
-
-            if (wrapEdges && wrapGravity) sum += massProduct * copiesForce(d);
+            forces[i] =
+               (wrapEdges && wrapGravity)? sumGravityOfCopies(i, data): sumGravity(i, data);
          }
-
-         forces[i] = sum;
       }
 
       maxAcceleration = 0.0;
+
 
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
