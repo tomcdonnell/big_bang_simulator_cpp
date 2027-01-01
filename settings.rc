@@ -56,8 +56,8 @@ BEGIN
    LTEXT   "Central &body mass"         , -1, 8, 135, 92, 10
    CONTROL "", FIRST_CONTROL + 6, TRACKBAR_CLASS, SLIDER_STYLE, 102, 133, 512, 14
    RTEXT   "", FIRST_VALUE + 6, 616, 135, 36, 10
-   LTEXT   "Mass of a body at the centre, like the Sun, as a multiple of the total mass of the "
-           "others.  It absorbs any particle that touches it.  0 means no such body.",
+   LTEXT   "Mass of a black hole at the centre, as a multiple of the total mass of the other "
+           "particles.  It absorbs any particle that touches it.  0 means no such body.",
            -1, 107, 148, 545, 9
 
    LTEXT   "Ga&s drag"                  , -1, 8, 160, 92, 10
