@@ -56,8 +56,8 @@ BEGIN
    LTEXT   "Central &body mass"         , -1, 8, 125, 92, 10
    CONTROL "", FIRST_CONTROL + 6, TRACKBAR_CLASS, SLIDER_STYLE, 102, 123, 512, 14
    RTEXT   "", FIRST_VALUE + 6, 616, 125, 36, 10
-   LTEXT   "Mass of a black hole at the centre, as a multiple of the total mass of the other "
-           "particles.  It absorbs any particle that touches it.  0 means no such body.",
+   LTEXT   "Mass of a body at the centre, as a multiple of the total mass of the other particles.  "
+           "It is a black hole from 3000 kg, or a star from 1000 kg.  0 means no such body.",
            -1, 107, 137, 545, 9
 
    LTEXT   "Ga&s drag"                  , -1, 8, 148, 92, 10
@@ -110,7 +110,7 @@ BEGIN
 
    AUTOCHECKBOX "Stellar &evolution", FIRST_CONTROL + 14, 8, 309, 644, 10
    LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 1000 kg the clump becomes a "
-           "star, which changes from blue to red, and the heaviest (3000 kg) collapse into black holes.",
+           "star, which ages from blue to red.  From 1500 kg it then explodes, as a supernova.",
            -1, 20, 320, 632, 9
 
    AUTOCHECKBOX "&Periodic boundary conditions", FIRST_CONTROL + 15, 8, 331, 644, 10

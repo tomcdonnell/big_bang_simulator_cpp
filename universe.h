@@ -32,14 +32,33 @@ namespace bigBang
                  radius;           // (m)
       float      red, green, blue; // Range [0.0, 1.0].
       double     hue;              // (radians) Distinguishes the particle from others.
-      double     evolution;        // (kg) Stage of stellar evolution (see universe::evolveStars()).
-      bool       isStar;           // True if this is the particle in its clump that became a star.
+      double     spin;             // (kg m^2/s) Angular momentum of the particles that it absorbed.
+                                   //   Not displayed, but released by a supernova.
+      unsigned int nParts;         // Number of the original particles that it contains.
+
+      // At most one of these is true.  See universe::evolveStars().
+      bool       isStar,
+                 isNeutronStar,
+                 isBlackHole;
+
+      double     age;              // Of a star, as a fraction of its lifetime.  Range [0.0, 1.0].
 
       // These are used only if isBlackHole is true.
-      bool       isBlackHole;
       double     radiusPerKg,      // (m/kg) The radius of an event horizon is proportional to mass.
                  absorbedMass;     // (kg) Mass recently absorbed, which makes the gas around glow.
                                    //   Decreases with time (see glowHalfLife in "universe.cpp").
+   };
+
+   /*
+    * The flash of light from a supernova.
+    */
+   class flash
+   {
+    public:
+      rec2vector pos, vel;
+      double     radius,     // (m)
+                 growthRate, // (m/s)
+                 brightness; // Range [0.0, 1.0].
    };
 
    /*
@@ -170,12 +189,23 @@ namespace bigBang
       void updateClosePairs(void);
       bool hasMovedFar(unsigned int i);
 
-      double radiusOfMass(double mass) const;
+      double   radiusOfMass(double mass) const;
+      particle newParticle(double mass) const;
+      particle newCentralBody(double mass) const;
       void   mergeParticles(void);
+      bool   replaceCentralBody
+      (
+         std::vector<particle> &particles,
+         std::vector<bool>     &absorbed,
+         unsigned int           i,
+         unsigned int           j
+      );
       bool   canOverlap(unsigned int i, unsigned int j);
       bool   overlappedEntirely(unsigned int i, unsigned int j);
       void   updateAfterAbsorption(const std::vector<bool> &absorbed);
-      void   becomeBlackHole(particle &, double radiusPerKg);
+      void   becomeBlackHole(particle &, double radiusPerKg) const;
+      void   becomeRemnant(particle &, bool isHole);
+      void   updateRadius(particle &) const;
       void   absorbParticle(particle &, const particle &);
       void   removeParticles(const std::vector<bool> &absorbed);
 
@@ -187,7 +217,9 @@ namespace bigBang
          const std::vector<double>       &clumpMasses
       );
       void growStars(const std::vector<unsigned int> &clumps, double timeStep);
-      bool collapseStars(const std::vector<unsigned int> &clumps);
+      void explodeStars(void);
+      void explode(unsigned int i);
+      void updateFlashes(double timeStep);
 
       void supportTouchingParticles(const double &timeStep);
       void resolveCollisions(void);
@@ -195,6 +227,7 @@ namespace bigBang
 
       void   updateLifeCycle(void);
       double glowBrightness(const particle &);
+      void   drawFlash(const flash &);
       void   drawParticle(const particle &, double metresPerPixel);
       void   drawMass(const particle &, double metresPerPixel);
       void   drawNumber(int n, const particle &, double size, double metresPerPixel);
@@ -220,7 +253,7 @@ namespace bigBang
       initialRotation,   // Rate at which all the particles initially rotate together about the
                          //   centre, as a fraction of the rate that would balance gravity.
                          //   Has no effect if wrapEdges is true (see addRotation()).
-      centralMass   ,    // Initial mass of the central body (particle 0, a black hole), as a
+      centralMass   ,    // Initial mass of the central body (particle 0), as a
                          //   multiple of the total mass of the other particles (0.0 = none).
       reboundCoeff  ,    // Speed at which particles separate after a collision, as a fraction of
                          //   the speed at which they approached (1.0 = perfectly elastic,
@@ -238,8 +271,8 @@ namespace bigBang
                             // enough to rebound (see restingSpeed), and merge into one when the
                             // smaller is entirely inside the larger.
 
-      const bool stellarEvolution; // If true, clumps that grow large enough become stars, and then
-                                   // black holes (see evolveStars()).
+      const bool stellarEvolution; // If true, clumps that grow large enough become stars, which may
+                                   // explode as supernovas (see evolveStars()).
       const bool showMasses;       // If true, black holes and heavy particles display their masses.
 
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
@@ -260,8 +293,9 @@ namespace bigBang
       nSettledSteps, // Number of steps for which all visible particles have been in one clump.
       nFadeOutSteps; // Number of steps since fading out began (0 if not fading out).
 
-      bool   isEvolving;     // True if any clump has not yet reached the stage that its mass will
-                             // allow, or any star is still absorbing its clump.
+      bool   isEvolving;     // True if any star will explode, or is still absorbing its clump.
+      std::vector<flash> flashes; // Of recent supernovas.
+
       double absorptionsDue; // Number of particles that each star can now absorb.
 
       std::vector<particle>
