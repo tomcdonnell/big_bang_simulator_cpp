@@ -24,6 +24,7 @@ namespace bigBang
       N_PARTICLES    ,
       MIN_MASS       , // (kg) The initial mass of each particle is random and between these, which
       MAX_MASS       , // (kg)   share one slider that has two handles.
+      UNIT_RADIUS    , // (m) Radius of a particle with a mass of 1 kg.
       MAX_INITIAL_V  , // Greatest initial velocity in each of the x and y directions.
       INITIAL_ROTATION, // Percentage of the rate that would balance gravity.
       CENTRAL_MASS   , // Multiple of the total mass of the other particles.

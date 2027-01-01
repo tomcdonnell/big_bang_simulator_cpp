@@ -149,7 +149,7 @@ namespace
       (
          s[GRAVITY] * 100.0 / totalMass,
          (int)s[N_PARTICLES],
-         2.0, // (m) Radius of a particle with a mass of 1 kg.
+         s[UNIT_RADIUS],
          s[REBOUND_COEFF],
          s[WRAP_EDGES]   != 0.0,
          s[WRAP_GRAVITY] != 0.0,

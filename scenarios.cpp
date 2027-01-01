@@ -34,7 +34,7 @@ namespace
    struct scenario
    {
       range  nParticles, // The upper limit allows ordinary computers to keep up.
-             maxMass   , // (The minimum mass is always 1 kg.)
+             maxMass   , // (The minimum mass is always 1 kg, with a radius of 2 m.)
              maxInitialV,
              initialRotation,
              centralMass,
@@ -127,6 +127,7 @@ namespace bigBang
       settings[N_PARTICLES     ] = (int)randomValue(s.nParticles);
       settings[MIN_MASS        ] = 1.0;
       settings[MAX_MASS        ] = randomValue(s.maxMass);
+      settings[UNIT_RADIUS     ] = 2.0;
       settings[MAX_INITIAL_V   ] = randomValue(s.maxInitialV);
       settings[INITIAL_ROTATION] = randomValue(s.initialRotation);
       settings[CENTRAL_MASS    ] = randomValue(s.centralMass);
