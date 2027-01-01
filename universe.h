@@ -31,7 +31,15 @@ namespace bigBang
       double     mass,             // (kg)
                  radius;           // (m)
       float      red, green, blue; // Range [0.0, 1.0].
-      bool       isBlackHole;      // If true, see universe::radiusOfBlackHole().
+      double     hue;              // (radians) Distinguishes the particle from others.
+      double     evolution;        // (kg) Stage of stellar evolution (see universe::evolveStars()).
+      bool       isStar;           // True if this is the particle in its clump that became a star.
+
+      // These are used only if isBlackHole is true.
+      bool       isBlackHole;
+      double     radiusPerKg,      // (m/kg) The radius of an event horizon is proportional to mass.
+                 absorbedMass;     // (kg) Mass recently absorbed, which makes the gas around glow.
+                                   //   Decreases with time (see glowHalfLife in "universe.cpp").
    };
 
    /*
@@ -73,6 +81,7 @@ namespace bigBang
          const double _gasHalfLife       =  0.0  ,
          const double _minMass           =  1.0  ,
          const double _maxMass           =  1.0  ,
+         const bool   _stellarEvolution  = false ,
          const double _restingSpeed      =  1.0
       )
       :
@@ -89,6 +98,7 @@ namespace bigBang
       wrapEdges(_wrapEdges)          ,
       wrapGravity(_wrapGravity)      ,
       accretion(_accretion)          ,
+      stellarEvolution(_stellarEvolution),
       refreshPeriod(_refreshPeriod)  ,
       gasDrag(_gasDrag)              ,
       gasHalfLife(_gasHalfLife)      ,
@@ -96,8 +106,9 @@ namespace bigBang
       nSteps(0)                      ,
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
+      isEvolving(false)              ,
+      absorptionsDue(0.0)            ,
       maxAcceleration(0.0)           ,
-      absorbedMass(0.0)              ,
       previousTimeStep(0.0)          ,
       contactsTimeStep(0.0)
       {}
@@ -124,6 +135,7 @@ namespace bigBang
       bool       getWrapEdges(void)      const {return wrapEdges     ;}
       bool       getWrapGravity(void)    const {return wrapGravity   ;}
       bool       getAccretion(void)      const {return accretion     ;}
+      bool getStellarEvolution(void)     const {return stellarEvolution;}
       double     getRefreshPeriod(void)  const {return refreshPeriod ;}
       double     getGasDrag(void)        const {return gasDrag       ;}
       double     getGasHalfLife(void)    const {return gasHalfLife   ;}
@@ -156,19 +168,30 @@ namespace bigBang
       bool hasMovedFar(unsigned int i);
 
       double radiusOfMass(double mass) const;
-      double radiusOfBlackHole(double mass) const;
       void   mergeParticles(void);
       bool   canOverlap(unsigned int i, unsigned int j);
       bool   overlappedEntirely(unsigned int i, unsigned int j);
+      void   updateAfterAbsorption(const std::vector<bool> &absorbed);
+      void   becomeBlackHole(particle &, double radiusPerKg);
       void   absorbParticle(particle &, const particle &);
       void   removeParticles(const std::vector<bool> &absorbed);
+
+      void findClumps(std::vector<unsigned int> &clumps);
+      void evolveStars(double timeStep);
+      void chooseStars
+      (
+         const std::vector<unsigned int> &clumps,
+         const std::vector<double>       &clumpMasses
+      );
+      void growStars(const std::vector<unsigned int> &clumps, double timeStep);
+      bool collapseStars(const std::vector<unsigned int> &clumps);
 
       void supportTouchingParticles(const double &timeStep);
       void resolveCollisions(void);
       void collideParticles(particle &, particle &);
 
       void   updateLifeCycle(void);
-      double glowBrightness(void);
+      double glowBrightness(const particle &);
       void   drawParticle(const particle &, double metresPerPixel);
       void   drawMass(const particle &, double metresPerPixel);
       void   drawNumber(int n, const particle &, double size, double metresPerPixel);
@@ -212,6 +235,9 @@ namespace bigBang
                             // enough to rebound (see restingSpeed), and merge into one when the
                             // smaller is entirely inside the larger.
 
+      const bool stellarEvolution; // If true, clumps that grow large enough become stars, and then
+                                   // black holes (see evolveStars()).
+
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.
 
@@ -230,6 +256,10 @@ namespace bigBang
       nSettledSteps, // Number of steps for which all visible particles have been in one clump.
       nFadeOutSteps; // Number of steps since fading out began (0 if not fading out).
 
+      bool   isEvolving;     // True if any clump has not yet reached the stage that its mass will
+                             // allow, or any star is still absorbing its clump.
+      double absorptionsDue; // Number of particles that each star can now absorb.
+
       std::vector<particle>
       pVectorOld, // Old array is always in consistent state (ie. no overlap).
       pVectorNew; // New array is used during simulation to ensure that all inconsistencies are
@@ -238,9 +268,6 @@ namespace bigBang
       std::vector<rec2vector> forces;          // (N) Gravitational force on each particle, and the
       double                  maxAcceleration; //   greatest acceleration (m/s^2) due to these forces,
                                                //   when last calculated.
-
-      double absorbedMass; // (kg) Mass recently absorbed by the black hole, which makes it glow.
-                           // Decreases with time (see glowHalfLife in "universe.cpp").
 
       double previousTimeStep; // Duration of the last (smaller) step simulated, or 0.0 if none.
 

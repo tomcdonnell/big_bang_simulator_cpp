@@ -21,23 +21,24 @@ namespace bigBang
    // (There is no control for MAX_MASS, since that for MIN_MASS sets both.)
    enum settingId
    {
-      N_PARTICLES    ,
-      MIN_MASS       , // (kg) The initial mass of each particle is random and between these, which
-      MAX_MASS       , // (kg)   share one slider that has two handles.
-      UNIT_RADIUS    , // (m) Radius of a particle with a mass of 1 kg.
-      MAX_INITIAL_V  , // Greatest initial velocity in each of the x and y directions.
-      INITIAL_ROTATION, // Percentage of the rate that would balance gravity.
-      CENTRAL_MASS   , // Multiple of the total mass of the other particles.
-      GAS_DRAG       , // (g/s) See universe::gasDrag.
-      GAS_HALF_LIFE  , // (simulated minutes) See universe::gasHalfLife.
-      GRAVITY        , // Value of G if the total mass is 100 kg (see universe::G).
-      REBOUND_COEFF  ,
-      SPEED_PERCENT  ,
-      REFRESH_PERIOD , // (minutes)
-      ACCRETION      , // 0.0 = false, 1.0 = true.
-      WRAP_EDGES     , // 0.0 = false, 1.0 = true.
-      WRAP_GRAVITY   , // 0.0 = false, 1.0 = true.  Has no effect unless WRAP_EDGES is true.
-      RANDOMIZE      , // 0.0 = false, 1.0 = true.  If true, see chooseRandomSettings().
+      N_PARTICLES      ,
+      MIN_MASS         , // (kg) The initial mass of each particle is random and between these,
+      MAX_MASS         , // (kg)   which share one slider that has two handles.
+      UNIT_RADIUS      , // (m) Radius of a particle with a mass of 1 kg.
+      MAX_INITIAL_V    , // Greatest initial velocity in each of the x and y directions.
+      INITIAL_ROTATION , // Percentage of the rate that would balance gravity.
+      CENTRAL_MASS     , // Multiple of the total mass of the other particles.
+      GAS_DRAG         , // (g/s) See universe::gasDrag.
+      GAS_HALF_LIFE    , // (simulated minutes) See universe::gasHalfLife.
+      GRAVITY          , // Value of G if the total mass is 100 kg (see universe::G).
+      REBOUND_COEFF    ,
+      SPEED_PERCENT    ,
+      REFRESH_PERIOD   , // (minutes)
+      ACCRETION        , // 0.0 = false, 1.0 = true.
+      STELLAR_EVOLUTION, // 0.0 = false, 1.0 = true.  See universe::evolveStars().
+      WRAP_EDGES       , // 0.0 = false, 1.0 = true.
+      WRAP_GRAVITY     , // 0.0 = false, 1.0 = true.  Has no effect unless WRAP_EDGES is true.
+      RANDOMIZE        , // 0.0 = false, 1.0 = true.  If true, see chooseRandomSettings().
       N_SETTINGS
    };
 }
