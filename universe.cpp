@@ -157,19 +157,32 @@ namespace
    }
 
    /*
-    * Return the bright colour of the given hue (radians).
+    * Return a colour like those of the planets, given a position in the range [0.0, 1.0] in the
+    * list below.  Positions between two of the planets give a mixture of their colours.
     */
-   colour colourOfHue(double hue)
+   colour colourOfPlanet(double position)
    {
-      // The three components are one third of a cycle apart.
-      const colour c =
+      const colour colours[] =
       {
-         0.6 + 0.4 * cos(hue                   ),
-         0.6 + 0.4 * cos(hue - 2.0 * M_PI / 3.0),
-         0.6 + 0.4 * cos(hue + 2.0 * M_PI / 3.0)
+         {0.56, 0.53, 0.50}, // Mercury (brownish grey).
+         {0.70, 0.69, 0.66}, // Moon    (pale grey).
+         {0.85, 0.76, 0.58}, // Venus   (cream).
+         {0.80, 0.68, 0.46}, // Saturn  (pale gold).
+         {0.74, 0.57, 0.42}, // Jupiter (tan).
+         {0.68, 0.38, 0.25}, // Mars    (rust).
+         {0.52, 0.50, 0.50}, // (Grey, to avoid purple.)
+         {0.30, 0.43, 0.62}, // Earth   (ocean blue).
+         {0.34, 0.49, 0.74}, // Neptune (blue).
+         {0.60, 0.77, 0.80}  // Uranus  (pale blue-green).
       };
 
-      return c;
+      const int nIntervals = sizeof(colours) / sizeof(colours[0]) - 1;
+
+      position = std::max(0.0, std::min(position, 1.0)) * nIntervals;
+
+      const int i = std::min((int)position, nIntervals - 1);
+
+      return mixColours(colours[i], colours[i + 1], position - i);
    }
 
    /*
@@ -199,7 +212,7 @@ namespace
     */
    colour evolvedColour(const particle &p, double clumpMass)
    {
-      const colour bright = colourOfHue(p.hue),
+      const colour planet = colourOfPlanet(p.colourPosition),
                    black  = {0.0, 0.0, 0.0};
 
       if (p.isStar       ) return colourOfStar(p.age);
@@ -208,14 +221,14 @@ namespace
       if (clumpMass < brightMass)
       {
          // Dust is greyish, and dull.
-         const double grey = (bright.red + bright.green + bright.blue) / 3.0;
+         const double grey = (planet.red + planet.green + planet.blue) / 3.0;
          const colour c    = {grey, grey, grey};
 
-         return mixColours(black, mixColours(bright, c, 0.6), dustBrightness);
+         return mixColours(black, mixColours(planet, c, 0.6), dustBrightness);
       }
 
       // The other particles in a star's clump keep their own colours until they are absorbed.
-      return bright;
+      return planet;
    }
 
    /*
@@ -247,8 +260,7 @@ namespace
       const int    nSides    = 32;
       const double highlight = 0.35; // Distance from centre as a fraction of radius.
 
-      // The highlight is paler than the particle, unless the particle is dull (see evolvedColour()).
-      // The brightest component of every colour that is not dull is at least 0.8.
+      // The highlight is paler than the particle, but less so if the particle is dull.
       const double brightest = std::max(p.red, std::max(p.green, p.blue)),
                    white     = 0.5 * std::min(1.0, brightest / 0.8);
 
@@ -435,9 +447,12 @@ namespace bigBang
          pVectorOld[i].vel.y = random(-maxInitialV, maxInitialV);
 
          particle &p = pVectorOld[i];
-         p.hue       = random(0.0, 2.0 * M_PI);
+         p.colourPosition = random(0.0, 1.0);
 
-         setColour(p, (stellarEvolution)? evolvedColour(p, p.mass): colourOfHue(p.hue));
+         setColour
+         (
+            p, (stellarEvolution)? evolvedColour(p, p.mass): colourOfPlanet(p.colourPosition)
+         );
       }
 
       // Make the centre of mass stationary and at the centre of the window.  Otherwise the
@@ -552,7 +567,8 @@ namespace bigBang
       particle p = newParticle(mass);
       p.pos      = rec2vector(0.0, 0.0);
       p.vel      = rec2vector(0.0, 0.0);
-      p.hue      = 0.0;
+
+      p.colourPosition = 0.5;
 
       if (mass >= blackHoleMass)
       {
@@ -571,7 +587,11 @@ namespace bigBang
       p.nParts = (unsigned int)std::max(1.0, nParts);
       p.isStar = (mass >= starMass);
 
-      setColour(p, (stellarEvolution || p.isStar)? evolvedColour(p, mass): colourOfHue(p.hue));
+      setColour
+      (
+         p,
+         (stellarEvolution || p.isStar)? evolvedColour(p, mass): colourOfPlanet(p.colourPosition)
+      );
 
       return p;
    }
@@ -1527,11 +1547,11 @@ namespace bigBang
          p1.red       = p2.red;
          p1.green     = p2.green;
          p1.blue      = p2.blue;
-         p1.hue       = p2.hue;
          p1.age       = p2.age;
          p1.isStar    = p2.isStar;
 
-         p1.isNeutronStar = p2.isNeutronStar;
+         p1.isNeutronStar  = p2.isNeutronStar;
+         p1.colourPosition = p2.colourPosition;
       }
 
       p1.mass         += p2.mass;
@@ -1891,7 +1911,7 @@ namespace bigBang
             );
 
             p.pos = star.pos + d;
-            p.hue = random(0.0, 2.0 * M_PI);
+            p.colourPosition = random(0.0, 1.0);
             setColour(p, hotDustColour);
 
             bool isFree = true;
