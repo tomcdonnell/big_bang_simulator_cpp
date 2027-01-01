@@ -41,6 +41,17 @@ namespace
    // Part of the radius of a particle that may be outside another when they overlap 'entirely'.
    const double maxProtrusion = 0.5;
 
+   // This is much slower than real light, so that black holes are large enough to see.  At the
+   // default value of G, it makes them about ten times as dense as other particles.
+   const double lightSpeed = 14.0; // (m/s)
+
+   // The gas around a black hole glows only when matter is being absorbed.  Its brightness depends
+   // on the logarithm of the fraction of the total mass of the universe that was recently absorbed.
+   const double
+   faintestFraction = 0.00003, // Fraction that is only just visible.  If this is reduced, small
+                               // particles cause a brighter glow.
+   glowHalfLife     = 40.0;    // (calls to simulate()) Time in which absorbedMass halves.
+
    // The number of particles of each mass is initially proportional to pow(mass, -massExponent), so
    // small masses are more likely than large ones.  This value is that expected for bodies that
    // repeatedly collide and break up, such as asteroids (Dohnanyi 1969).  It must not be 1.0 or 2.0.
@@ -91,13 +102,13 @@ namespace
    }
 
    /*
-    * Set the colour of the particle to yellow, like the Sun.
+    * Set the colour of the particle to orange, for the hot gas around a black hole.
     */
-   void setSunColour(particle &p)
+   void setBlackHoleColour(particle &p)
    {
       p.red   = 1.0;
-      p.green = 0.85;
-      p.blue  = 0.3;
+      p.green = 0.6;
+      p.blue  = 0.2;
    }
 
    /*
@@ -130,6 +141,41 @@ namespace
 
       glEnd();
    }
+
+   /*
+    * Draw a black circle, surrounded by a ring of hot gas that fades away at its outer edge.
+    */
+   void drawBlackHole(const particle &p, double radius, double ringRadius, double brightness)
+   {
+      const int nSides = 48;
+
+      // The circle itself must be drawn, to hide any particles behind it.
+      glColor3f(0.0, 0.0, 0.0);
+      glBegin(GL_POLYGON);
+
+      for (int i = 0; i < nSides; ++i)
+      {
+         const double angle = 2.0 * M_PI * i / nSides;
+
+         glVertex2f(p.pos.x + radius * cos(angle), p.pos.y + radius * sin(angle));
+      }
+
+      glEnd();
+      glBegin(GL_TRIANGLE_STRIP);
+
+      for (int i = 0; i <= nSides; ++i)
+      {
+         const double angle = 2.0 * M_PI * i / nSides;
+
+         glColor3f(brightness * p.red, brightness * p.green, brightness * p.blue);
+         glVertex2f(p.pos.x + radius * cos(angle), p.pos.y + radius * sin(angle));
+
+         glColor3f(0.0, 0.0, 0.0);
+         glVertex2f(p.pos.x + ringRadius * cos(angle), p.pos.y + ringRadius * sin(angle));
+      }
+
+      glEnd();
+   }
 }
 
 // Class Universe Member Function Definitions //////////////////////////////////////////////////////
@@ -151,6 +197,9 @@ namespace bigBang
       nFadeOutSteps = 0;
       gasLeft       = 1.0;
 
+      previousTimeStep = 0.0;
+      absorbedMass     = 0.0;
+
       pVectorOld.resize(nParticles);
       pVectorNew.resize(nParticles);
 
@@ -166,12 +215,13 @@ namespace bigBang
 
          if (isCentral)
          {
-            pVectorOld[i].mass   = centralMass * othersMass;
-            pVectorOld[i].radius = radiusOfMass(pVectorOld[i].mass);
-            pVectorOld[i].pos    = rec2vector(0.0, 0.0);
-            pVectorOld[i].vel    = rec2vector(0.0, 0.0);
+            pVectorOld[i].mass        = centralMass * othersMass;
+            pVectorOld[i].isBlackHole = true;
+            pVectorOld[i].radius      = radiusOfBlackHole(pVectorOld[i].mass);
+            pVectorOld[i].pos         = rec2vector(0.0, 0.0);
+            pVectorOld[i].vel         = rec2vector(0.0, 0.0);
 
-            setSunColour(pVectorOld[i]);
+            setBlackHoleColour(pVectorOld[i]);
             continue;
          }
 
@@ -280,8 +330,9 @@ namespace bigBang
    {
       for (unsigned int i = (centralMass > 0.0)? 1: 0; i < pVectorOld.size(); ++i)
       {
-         pVectorOld[i].mass   = randomMass(minMass, maxMass);
-         pVectorOld[i].radius = radiusOfMass(pVectorOld[i].mass);
+         pVectorOld[i].mass        = randomMass(minMass, maxMass);
+         pVectorOld[i].isBlackHole = false;
+         pVectorOld[i].radius      = radiusOfMass(pVectorOld[i].mass);
       }
    }
 
@@ -409,33 +460,28 @@ namespace bigBang
 
    /*
     * Draw universe in new position.
-    * Particles with a radius of less than one pixel are drawn at that size, so that they can always
-    * be seen.
     */
    void universe::draw(double metresPerPixel)
    {
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         drawParticle(pVectorOld[i], std::max(pVectorOld[i].radius, metresPerPixel));
+         drawParticle(pVectorOld[i], metresPerPixel);
       }
 
       // Do this last, so that no number is hidden by another particle.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         const bool isCentral = (i == 0 && centralMass > 0.0);
-
-         if (isCentral || pVectorOld[i].mass >= minNumberedMass)
+         if (pVectorOld[i].isBlackHole || pVectorOld[i].mass >= minNumberedMass)
          {
-            drawMass(pVectorOld[i], isCentral, metresPerPixel);
+            drawMass(pVectorOld[i], metresPerPixel);
          }
       }
    }
 
    /*
-    * Display the mass of the particle (kg) at its centre.  Unless it is the central body, do so only
-    * if it is large enough to hold the number.
+    * Display the mass of the particle (kg) at its centre, if it is large enough to hold the number.
     */
-   void universe::drawMass(const particle &p, bool isCentral, double metresPerPixel)
+   void universe::drawMass(const particle &p, double metresPerPixel)
    {
       const int n       = (int)floor(p.mass + 0.5),
                 nDigits = 1 + (int)floor(log10((double)std::max(1, n)));
@@ -448,7 +494,7 @@ namespace bigBang
       // In a very small window (eg. the Windows screensaver preview) it would hide too much.
       if (width > 0.2 * halfWorldDim.x) return;
 
-      if (!isCentral && width > maxNumberWidth * 2.0 * p.radius) return;
+      if (width > maxNumberWidth * 2.0 * p.radius) return;
 
       const int nCopies = (wrapEdges)? 1: 0; // See drawParticle().
 
@@ -469,6 +515,7 @@ namespace bigBang
     * Draw the number in black with an outline the colour of the particle, so that it can be read
     * even on the dark side of the particle, or where it extends past the edge.  If the colour is too
     * dark for black to be seen against it (eg. blue), the outline is paler.
+    * On a black hole the number is instead in the pale colour, with a black outline.
     */
    void universe::drawNumber(int n, const particle &p, double size, double metresPerPixel)
    {
@@ -481,7 +528,7 @@ namespace bigBang
                    outline = metresPerPixel;
 
       // Find the fraction of white that must be mixed with the colour.
-      const double minLuminance = 0.8, // That of the central body.
+      const double minLuminance = 0.8,
                    luminance    = 0.30 * p.red + 0.59 * p.green + 0.11 * p.blue,
                    white        = std::max(0.0, (minLuminance - luminance) / (1.0 - luminance));
 
@@ -490,9 +537,10 @@ namespace bigBang
       // Draw the outline by moving the number slightly in each of eight directions.
       for (int i = 0; i <= 8; ++i)
       {
-         const double angle = i * M_PI / 4.0,
-                      shift = (i < 8)? outline     : 0.0,
-                      shade = (i < 8)? brightness(): 0.0;
+         const bool   isOutline = (i < 8);
+         const double angle     = i * M_PI / 4.0,
+                      shift     = (isOutline)? outline: 0.0,
+                      shade     = (isOutline != p.isBlackHole)? brightness(): 0.0;
 
          glColor3f
          (
@@ -509,11 +557,34 @@ namespace bigBang
    }
 
    /*
+    * Return the brightness of the gas around the black hole, in the range [0.0, 1.0].
+    * A logarithmic scale is used so that even one small particle has a visible effect, but the
+    * greatest brightness would be reached only if the entire universe were absorbed at once.
+    */
+   double universe::glowBrightness(void)
+   {
+      double totalMass = 0.0;
+
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i) totalMass += pVectorOld[i].mass;
+
+      const double fraction = absorbedMass / totalMass;
+
+      return log(1.0 + fraction / faintestFraction) / log(1.0 + 1.0 / faintestFraction);
+   }
+
+   /*
     * If the edges are joined, a particle crossing an edge must also be drawn at the opposite edge
     * (and one in a corner must be drawn at all four corners).
+    * Particles with a radius of less than one pixel are drawn at that size, so that they can always
+    * be seen.
     */
-   void universe::drawParticle(const particle &p, double radius)
+   void universe::drawParticle(const particle &p, double metresPerPixel)
    {
+      const double radius     = std::max(p.radius, metresPerPixel),
+                   ringRadius = radius + std::max(0.5 * radius, 3.0 * metresPerPixel),
+                   drawRadius = (p.isBlackHole)? ringRadius: radius,
+                   glow       = (p.isBlackHole)? glowBrightness(): 0.0;
+
       const int nCopies = (wrapEdges)? 1: 0; // Number of copies to consider in each direction.
 
       for (int x = -nCopies; x <= nCopies; ++x)
@@ -526,11 +597,12 @@ namespace bigBang
 
             if
             (
-               fabs(copy.pos.x) < halfWorldDim.x + radius &&
-               fabs(copy.pos.y) < halfWorldDim.y + radius
+               fabs(copy.pos.x) < halfWorldDim.x + drawRadius &&
+               fabs(copy.pos.y) < halfWorldDim.y + drawRadius
             )
             {
-               drawBall(copy, radius, brightness());
+               if (p.isBlackHole) drawBlackHole(copy, radius, ringRadius, brightness() * glow);
+               else               drawBall(copy, radius, brightness());
             }
          }
       }
@@ -542,6 +614,8 @@ namespace bigBang
    void universe::simulate(double timeStep)
    {
       const int nSubSteps = nSubStepsNeeded(timeStep);
+
+      absorbedMass *= pow(0.5, 1.0 / glowHalfLife);
 
       for (int i = 0; i < nSubSteps; ++i)
       {
@@ -745,10 +819,19 @@ namespace bigBang
 
       findForces();
 
+      // Each velocity is that at the middle of a step, so must be changed by the acceleration
+      // during the time from the middle of the previous step to the middle of this one.  Otherwise
+      // orbits that are not circular would shrink, since steps are shorter when particles move
+      // faster.
+      const double velTimeStep =
+         (previousTimeStep > 0.0)? (previousTimeStep + timeStep) / 2.0: timeStep;
+
+      previousTimeStep = timeStep;
+
       // Set new velocities.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / pVectorOld[i].mass) * timeStep;
+         pVectorNew[i].vel = pVectorOld[i].vel + (forces[i] / pVectorOld[i].mass) * velTimeStep;
       }
 
       if (gasDrag > 0.0 && centralMass > 0.0 && !wrapEdges)
@@ -841,11 +924,20 @@ namespace bigBang
 
    /*
     * Return the radius of a particle, given its mass.
-    * All particles have the same density, so volume is proportional to mass.
+    * All particles except black holes have the same density, so volume is proportional to mass.
     */
    double universe::radiusOfMass(double mass) const
    {
       return unitRadius * pow(mass, 1.0 / 3.0);
+   }
+
+   /*
+    * Return the radius of the event horizon of a black hole (the Schwarzschild radius), given its
+    * mass.  This is the distance at which the escape velocity is equal to the speed of light.
+    */
+   double universe::radiusOfBlackHole(double mass) const
+   {
+      return 2.0 * G * mass / (lightSpeed * lightSpeed);
    }
 
    /*
@@ -958,8 +1050,10 @@ namespace bigBang
          p1.blue  = p2.blue;
       }
 
+      if (p1.isBlackHole) absorbedMass += p2.mass;
+
       p1.mass   += p2.mass;
-      p1.radius  = radiusOfMass(p1.mass);
+      p1.radius  = (p1.isBlackHole)? radiusOfBlackHole(p1.mass): radiusOfMass(p1.mass);
    }
 
    /*

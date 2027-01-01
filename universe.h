@@ -31,6 +31,7 @@ namespace bigBang
       double     mass,             // (kg)
                  radius;           // (m)
       float      red, green, blue; // Range [0.0, 1.0].
+      bool       isBlackHole;      // If true, see universe::radiusOfBlackHole().
    };
 
    /*
@@ -96,6 +97,8 @@ namespace bigBang
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
       maxAcceleration(0.0)           ,
+      absorbedMass(0.0)              ,
+      previousTimeStep(0.0)          ,
       contactsTimeStep(0.0)
       {}
 
@@ -153,6 +156,7 @@ namespace bigBang
       bool hasMovedFar(unsigned int i);
 
       double radiusOfMass(double mass) const;
+      double radiusOfBlackHole(double mass) const;
       void   mergeParticles(void);
       bool   canOverlap(unsigned int i, unsigned int j);
       bool   overlappedEntirely(unsigned int i, unsigned int j);
@@ -164,8 +168,9 @@ namespace bigBang
       void collideParticles(particle &, particle &);
 
       void   updateLifeCycle(void);
-      void   drawParticle(const particle &, double radius);
-      void   drawMass(const particle &, bool isCentral, double metresPerPixel);
+      double glowBrightness(void);
+      void   drawParticle(const particle &, double metresPerPixel);
+      void   drawMass(const particle &, double metresPerPixel);
       void   drawNumber(int n, const particle &, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
@@ -180,7 +185,8 @@ namespace bigBang
                          //   needs to be inv-proportional to nParticles
                          //   (fewer particles need stronger gravity).
       unitRadius    ,    // (m)  Radius of a particle with a mass of 1 kg (see also worldArea in
-                         //        "universe.cpp").  All particles have the same density.
+                         //        "universe.cpp").  All particles have the same density,
+                         //        except black holes.
       minMass       ,    // (kg) The initial mass of every particle except the central body, if there
       maxMass       ,    // (kg)   is one, is random and between these (see randomMass() in
                          //        "universe.cpp").
@@ -188,8 +194,8 @@ namespace bigBang
       initialRotation,   // Rate at which all the particles initially rotate together about the
                          //   centre, as a fraction of the rate that would balance gravity.
                          //   Has no effect if wrapEdges is true (see addRotation()).
-      centralMass   ,    // Initial mass of the central body (particle 0), as a multiple of the total
-                         //   mass of the other particles (0.0 = no central body).
+      centralMass   ,    // Initial mass of the central body (particle 0, a black hole), as a
+                         //   multiple of the total mass of the other particles (0.0 = none).
       reboundCoeff  ,    // Speed at which particles separate after a collision, as a fraction of
                          //   the speed at which they approached (1.0 = perfectly elastic,
                          //   0.0 = no rebound).
@@ -232,6 +238,11 @@ namespace bigBang
       std::vector<rec2vector> forces;          // (N) Gravitational force on each particle, and the
       double                  maxAcceleration; //   greatest acceleration (m/s^2) due to these forces,
                                                //   when last calculated.
+
+      double absorbedMass; // (kg) Mass recently absorbed by the black hole, which makes it glow.
+                           // Decreases with time (see glowHalfLife in "universe.cpp").
+
+      double previousTimeStep; // Duration of the last (smaller) step simulated, or 0.0 if none.
 
       // Used only if wrapGravity is true.  Values of copiesForce() for a grid of displacements ranging
       // from -halfWorldDim to halfWorldDim, with nCopiesForcesIntervals intervals in each direction.
