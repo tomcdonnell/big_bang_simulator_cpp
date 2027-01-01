@@ -57,7 +57,7 @@ BEGIN
    CONTROL "", FIRST_CONTROL + 6, TRACKBAR_CLASS, SLIDER_STYLE, 102, 123, 512, 14
    RTEXT   "", FIRST_VALUE + 6, 616, 125, 36, 10
    LTEXT   "Mass of a body at the centre, as a multiple of the total mass of the other particles.  "
-           "It is a black hole from 3000 kg, or a star from 1000 kg.  0 means no such body.",
+           "It is a black hole from 3000 kg, or a star from 600 kg.  0 means no such body.",
            -1, 107, 137, 545, 9
 
    LTEXT   "Ga&s drag"                  , -1, 8, 148, 92, 10
@@ -109,7 +109,7 @@ BEGIN
            -1, 20, 298, 632, 9
 
    AUTOCHECKBOX "Stellar &evolution", FIRST_CONTROL + 14, 8, 309, 644, 10
-   LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 1000 kg the clump becomes a "
+   LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 600 kg the clump becomes a "
            "star, which ages from blue to red.  From 1500 kg it then explodes, as a supernova.",
            -1, 20, 320, 632, 9
 

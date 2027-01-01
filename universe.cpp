@@ -56,12 +56,12 @@ namespace
    const double
    faintestFraction = 0.00003, // Fraction that is only just visible.  If this is reduced, small
                                // particles cause a brighter glow.
-   glowHalfLife     = 40.0;    // (calls to simulate()) Time in which absorbedMass halves.
+   glowHalfLife     = 13.0;    // (calls to simulate()) Time in which absorbedMass halves.
 
    // Stages of the evolution of a clump of particles (see evolveStars()).
    const double
    brightMass       =  200.0, // (kg) Dust becomes bright.
-   starMass         = 1000.0, // (kg) A star forms.
+   starMass         =  600.0, // (kg) A star forms.
    supernovaMass    = 1500.0, // (kg) A star this heavy explodes at the end of its life.
    blackHoleMass    = 3000.0, // (kg) A star this heavy leaves a black hole when it explodes.
    neutronStarLimit = 1500.0; // (kg) A neutron star that grows this heavy becomes a black hole.
@@ -69,7 +69,7 @@ namespace
    // The lifetime of a star is inversely proportional to pow(mass, lifetimeExponent), as for real
    // stars, since heavy ones are so much brighter that they use up their fuel sooner.
    const double
-   starLifetime     = 20000.0, // (s) Lifetime of a star with a mass of starMass.
+   starLifetime     = 20000.0, // (s) Lifetime of a star with a mass of 1000 kg.
    lifetimeExponent =     2.5;
 
    const double
@@ -1632,7 +1632,7 @@ namespace bigBang
          if (p.isStar)
          {
             // A star that has absorbed little of its clump so far ages as if it were complete.
-            const double relativeMass = std::max(1.0, p.mass / starMass);
+            const double relativeMass = std::max(p.mass, starMass) / 1000.0;
 
             p.age += timeStep * pow(relativeMass, lifetimeExponent) / starLifetime;
             p.age  = std::min(p.age, 1.0);
