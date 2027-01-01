@@ -33,6 +33,7 @@ namespace bigBang
       float      red, green, blue; // Range [0.0, 1.0].
       double     hue;              // (radians) Distinguishes the particle from others.
       double     evolution;        // (kg) Stage of stellar evolution (see universe::evolveStars()).
+      bool       isStar;           // True if this is the particle in its clump that became a star.
 
       // These are used only if isBlackHole is true.
       bool       isBlackHole;
@@ -106,6 +107,7 @@ namespace bigBang
       nSettledSteps(0)               ,
       nFadeOutSteps(0)               ,
       isEvolving(false)              ,
+      absorptionsDue(0.0)            ,
       maxAcceleration(0.0)           ,
       previousTimeStep(0.0)          ,
       contactsTimeStep(0.0)
@@ -169,13 +171,20 @@ namespace bigBang
       void   mergeParticles(void);
       bool   canOverlap(unsigned int i, unsigned int j);
       bool   overlappedEntirely(unsigned int i, unsigned int j);
+      void   updateAfterAbsorption(const std::vector<bool> &absorbed);
       void   becomeBlackHole(particle &, double radiusPerKg);
       void   absorbParticle(particle &, const particle &);
       void   removeParticles(const std::vector<bool> &absorbed);
 
       void findClumps(std::vector<unsigned int> &clumps);
       void evolveStars(double timeStep);
-      void collapseStars(const std::vector<unsigned int> &clumps);
+      void chooseStars
+      (
+         const std::vector<unsigned int> &clumps,
+         const std::vector<double>       &clumpMasses
+      );
+      void growStars(const std::vector<unsigned int> &clumps, double timeStep);
+      bool collapseStars(const std::vector<unsigned int> &clumps);
 
       void supportTouchingParticles(const double &timeStep);
       void resolveCollisions(void);
@@ -247,7 +256,9 @@ namespace bigBang
       nSettledSteps, // Number of steps for which all visible particles have been in one clump.
       nFadeOutSteps; // Number of steps since fading out began (0 if not fading out).
 
-      bool isEvolving; // True if any clump has not yet reached the stage that its mass will allow.
+      bool   isEvolving;     // True if any clump has not yet reached the stage that its mass will
+                             // allow, or any star is still absorbing its clump.
+      double absorptionsDue; // Number of particles that each star can now absorb.
 
       std::vector<particle>
       pVectorOld, // Old array is always in consistent state (ie. no overlap).

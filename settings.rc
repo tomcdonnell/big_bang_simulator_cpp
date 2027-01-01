@@ -110,7 +110,7 @@ BEGIN
 
    AUTOCHECKBOX "Stellar &evolution", FIRST_CONTROL + 14, 8, 321, 644, 10
    LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 500 kg the clump becomes a "
-           "star, which changes from blue to red, and collapses into a black hole at 1000 kg.",
+           "star, which changes from blue to red, and the heaviest (3000 kg) collapse into black holes.",
            -1, 20, 332, 632, 9
 
    AUTOCHECKBOX "&Periodic boundary conditions", FIRST_CONTROL + 15, 8, 343, 644, 10

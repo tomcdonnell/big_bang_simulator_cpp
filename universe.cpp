@@ -56,16 +56,21 @@ namespace
    const double
    brightMass    =  200.0, // (kg) Dust becomes bright.
    starMass      =  500.0, // (kg) A star forms.  It is blue at first, and red by blackHoleMass.
-   blackHoleMass = 1000.0; // (kg) The star collapses into a black hole.
+   blackHoleMass = 3000.0; // (kg) The star collapses into a black hole.  This is rare, since it is
+                           // most of the mass of even the heaviest universes.
 
    const double
    collapseDensityRatio =  10.0,        // Density of a new black hole / that of other particles.
-   evolutionRate        =  40.0 / 60.0, // (kg/s) Greatest rate at which a star can evolve, so that
+   evolutionRate        = 200.0 / 60.0, // (kg/s) Greatest rate at which a star can evolve, so that
                                         // no colour is missed if clumps join.
-   regressionRate       = 100.0 / 60.0, // (kg/s) As above, but for clumps that have broken up.
+   starGrowthRate       =   0.8,        // (particles/s) Rate at which a star absorbs the other
+                                        // particles in its clump.
+   regressionRate       = 500.0 / 60.0, // (kg/s) As above, but for clumps that have broken up.
    colourChangeTime     =  60.0;        // (s) Time taken for most of any change of colour.
 
-   const double dustBrightness = 0.40; // Fraction of the brightness of other particles.
+   const double
+   dustBrightness = 0.40, // Fraction of the brightness of other particles.
+   starGlowWidth  = 0.5;  // Width of the blurred edge of a star, as a fraction of its radius.
 
    // Particles are considered to be touching if the gap between them is less than this fraction of
    // the radius of the lightest.
@@ -173,6 +178,8 @@ namespace
       const colour bright = colourOfHue(p.hue),
                    black  = {0.0, 0.0, 0.0};
 
+      if (p.isStar) return colourOfStar((p.evolution - starMass) / (blackHoleMass - starMass));
+
       if (p.evolution < brightMass)
       {
          // Dust is greyish, and dull.
@@ -182,12 +189,8 @@ namespace
          return mixColours(black, mixColours(bright, c, 0.6), dustBrightness);
       }
 
-      if (p.evolution < starMass) return bright;
-
-      // Make the particles in a star differ slightly in brightness.
-      const colour c = colourOfStar((p.evolution - starMass) / (blackHoleMass - starMass));
-
-      return mixColours(c, black, 0.15 + 0.15 * cos(p.hue));
+      // The other particles in a star's clump keep their own colours until they are absorbed.
+      return bright;
    }
 
    /*
@@ -247,6 +250,33 @@ namespace
    }
 
    /*
+    * Draw a ring of glowing gas that fades away at its outer edge.
+    */
+   void drawGlow(const particle &p, double radius, double ringRadius, double brightness)
+   {
+      const int nSides = 48;
+
+      // Add the light of the gas to that of anything behind it, since it is transparent.
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_ONE, GL_ONE);
+      glBegin(GL_TRIANGLE_STRIP);
+
+      for (int i = 0; i <= nSides; ++i)
+      {
+         const double angle = 2.0 * M_PI * i / nSides;
+
+         glColor3f(brightness * p.red, brightness * p.green, brightness * p.blue);
+         glVertex2f(p.pos.x + radius * cos(angle), p.pos.y + radius * sin(angle));
+
+         glColor3f(0.0, 0.0, 0.0);
+         glVertex2f(p.pos.x + ringRadius * cos(angle), p.pos.y + ringRadius * sin(angle));
+      }
+
+      glEnd();
+      glDisable(GL_BLEND);
+   }
+
+   /*
     * Draw a black circle, surrounded by a ring of hot gas that fades away at its outer edge.
     */
    void drawBlackHole(const particle &p, double radius, double ringRadius, double brightness)
@@ -265,20 +295,41 @@ namespace
       }
 
       glEnd();
-      glBegin(GL_TRIANGLE_STRIP);
+
+      drawGlow(p, radius, ringRadius, brightness);
+   }
+
+   /*
+    * Draw a star.  It gives out its own light, so unlike other particles it is not darker on one
+    * side, and is surrounded by a ring of gas so that it has no definite edge.
+    */
+   void drawStar(const particle &p, double radius, double ringRadius, double brightness)
+   {
+      const int nSides = 48;
+
+      glBegin(GL_TRIANGLE_FAN);
+
+      // The centre is paler.
+      glColor3f
+      (
+         brightness * (0.5 + 0.5 * p.red  ),
+         brightness * (0.5 + 0.5 * p.green),
+         brightness * (0.5 + 0.5 * p.blue )
+      );
+      glVertex2f(p.pos.x, p.pos.y);
+
+      glColor3f(brightness * p.red, brightness * p.green, brightness * p.blue);
 
       for (int i = 0; i <= nSides; ++i)
       {
          const double angle = 2.0 * M_PI * i / nSides;
 
-         glColor3f(brightness * p.red, brightness * p.green, brightness * p.blue);
          glVertex2f(p.pos.x + radius * cos(angle), p.pos.y + radius * sin(angle));
-
-         glColor3f(0.0, 0.0, 0.0);
-         glVertex2f(p.pos.x + ringRadius * cos(angle), p.pos.y + ringRadius * sin(angle));
       }
 
       glEnd();
+
+      drawGlow(p, radius, ringRadius, brightness);
    }
 }
 
@@ -303,6 +354,7 @@ namespace bigBang
 
       previousTimeStep = 0.0;
       isEvolving       = false;
+      absorptionsDue   = 0.0;
 
       pVectorOld.resize(nParticles);
       pVectorNew.resize(nParticles);
@@ -447,6 +499,7 @@ namespace bigBang
          pVectorOld[i].mass         = randomMass(minMass, maxMass);
          pVectorOld[i].radius       = radiusOfMass(pVectorOld[i].mass);
          pVectorOld[i].isBlackHole  = false;
+         pVectorOld[i].isStar       = false;
          pVectorOld[i].radiusPerKg  = 0.0;
          pVectorOld[i].absorbedMass = 0.0;
       }
@@ -579,9 +632,15 @@ namespace bigBang
     */
    void universe::draw(double metresPerPixel)
    {
+      // Draw the stars first, so that the particles touching them are in front of the glow.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
-         drawParticle(pVectorOld[i], metresPerPixel);
+         if (pVectorOld[i].isStar) drawParticle(pVectorOld[i], metresPerPixel);
+      }
+
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
+      {
+         if (!pVectorOld[i].isStar) drawParticle(pVectorOld[i], metresPerPixel);
       }
 
       // Do this last, so that no number is hidden by another particle.
@@ -697,8 +756,11 @@ namespace bigBang
    void universe::drawParticle(const particle &p, double metresPerPixel)
    {
       const double radius     = std::max(p.radius, metresPerPixel),
-                   ringRadius = radius + std::max(0.5 * radius, 3.0 * metresPerPixel),
-                   drawRadius = (p.isBlackHole)? ringRadius: radius,
+                   ringRadius =
+                      (p.isStar)?
+                      radius * (1.0 + starGlowWidth):
+                      radius + std::max(0.5 * radius, 3.0 * metresPerPixel),
+                   drawRadius = (p.isBlackHole || p.isStar)? ringRadius: radius,
                    glow       = (p.isBlackHole)? glowBrightness(p): 0.0;
 
       const int nCopies = (wrapEdges)? 1: 0; // Number of copies to consider in each direction.
@@ -717,8 +779,9 @@ namespace bigBang
                fabs(copy.pos.y) < halfWorldDim.y + drawRadius
             )
             {
-               if (p.isBlackHole) drawBlackHole(copy, radius, ringRadius, brightness() * glow);
-               else               drawBall(copy, radius, brightness());
+               if      (p.isBlackHole) drawBlackHole(copy, radius, ringRadius, brightness() * glow);
+               else if (p.isStar     ) drawStar(copy, radius, ringRadius, brightness());
+               else                    drawBall(copy, radius, brightness());
             }
          }
       }
@@ -1169,14 +1232,17 @@ namespace bigBang
       p1.pos += share * displacement(p1, p2);
       p1.vel += share * (p2.vel - p1.vel);
 
-      // Keep the colour of the heavier particle.
-      if (p2.mass > p1.mass && !p1.isBlackHole)
+      // Keep the colour of the heavier particle, or of the star if only one of them is a star.
+      const bool keepP2 = (p1.isStar != p2.isStar)? p2.isStar: p2.mass > p1.mass;
+
+      if (keepP2 && !p1.isBlackHole)
       {
          p1.red       = p2.red;
          p1.green     = p2.green;
          p1.blue      = p2.blue;
          p1.hue       = p2.hue;
          p1.evolution = p2.evolution;
+         p1.isStar    = p2.isStar;
       }
 
       p1.mass         += p2.mass;
@@ -1190,6 +1256,7 @@ namespace bigBang
    void universe::becomeBlackHole(particle &p, double radiusPerKg)
    {
       p.isBlackHole  = true;
+      p.isStar       = false;
       p.radiusPerKg  = radiusPerKg;
       p.radius       = radiusPerKg * p.mass;
       p.absorbedMass = p.mass;
@@ -1238,6 +1305,9 @@ namespace bigBang
     * The stage that a clump has reached is given by the mass at which it would reach that stage if
     * it grew slowly.  If a star grows quickly (eg. when two clumps join), its stage takes time to
     * catch up.  Dust has no such delay, so a star forms as soon as there is enough mass.
+    *
+    * Only one particle in the clump becomes the star.  It gradually absorbs the others (see
+    * growStars()).
     */
    void universe::evolveStars(double timeStep)
    {
@@ -1274,19 +1344,154 @@ namespace bigBang
             std::max(finalStage, stage - regressionRate * timeStep);
 
          if (p.evolution != finalStage) isEvolving = true;
+      }
+
+      chooseStars(clumps, masses);
+
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
+      {
+         particle &p = pVectorOld[i];
+
+         if (p.isBlackHole) continue;
 
          const colour current = {p.red, p.green, p.blue};
          setColour(p, mixColours(current, evolvedColour(p), colourFraction));
       }
 
-      collapseStars(clumps);
+      // If any star collapses, clumps no longer applies.
+      if (!collapseStars(clumps)) growStars(clumps, timeStep);
+   }
+
+   /*
+    * In each clump that has enough mass but no star, make the heaviest particle a star.
+    * Once it is a star, it remains one even if its clump is broken up.
+    */
+   void universe::chooseStars
+   (
+      const std::vector<unsigned int> &clumps,
+      const std::vector<double>       &clumpMasses
+   )
+   {
+      const unsigned int        n = pVectorOld.size(); // Also used to mean 'no particle'.
+      std::vector<unsigned int> heaviest(n, n);
+      std::vector<bool>         hasStar(n, false);
+
+      for (unsigned int i = 0; i < n; ++i)
+      {
+         const particle &p = pVectorOld[i];
+
+         if (p.isBlackHole || clumpMasses[clumps[i]] < starMass) continue;
+
+         if (p.isStar) hasStar[clumps[i]] = true;
+
+         unsigned int &h = heaviest[clumps[i]];
+         if (h == n || p.mass > pVectorOld[h].mass) h = i;
+      }
+
+      for (unsigned int c = 0; c < n; ++c)
+      {
+         if (heaviest[c] != n && !hasStar[c]) pVectorOld[heaviest[c]].isStar = true;
+      }
+   }
+
+   /*
+    * Let each star absorb the particles touching it, one at a time and closest first, until it is
+    * the entire clump.  If there are several stars in a clump, only the heaviest does so.
+    */
+   void universe::growStars(const std::vector<unsigned int> &clumps, double timeStep)
+   {
+      absorptionsDue += starGrowthRate * timeStep;
+
+      const int nAbsorptions = (int)absorptionsDue;
+      absorptionsDue -= nAbsorptions;
+
+      const double       maxGap = maxTouchingGap * radiusOfMass(minMass);
+      const unsigned int n      = pVectorOld.size(); // Also used to mean 'no particle'.
+
+      // Find the heaviest star in each clump.
+      std::vector<unsigned int> heaviest(n, n);
+
+      for (unsigned int i = 0; i < n; ++i)
+      {
+         if (!pVectorOld[i].isStar) continue;
+
+         unsigned int &h = heaviest[clumps[i]];
+         if (h == n || pVectorOld[i].mass > pVectorOld[h].mass) h = i;
+      }
+
+      for (unsigned int i = 0; i < n; ++i)
+      {
+         if (heaviest[clumps[i]] != n && heaviest[clumps[i]] != i) isEvolving = true;
+      }
+
+      std::vector<bool> absorbed(n, false);
+      bool              anyAbsorbed = false;
+
+      for (int a = 0; a < nAbsorptions; ++a)
+      {
+         // For each star, find the particle closest to touching the heaviest.
+         std::vector<unsigned int> closest(n, n);
+         std::vector<double>       gaps(n, maxGap);
+
+         for (unsigned int k = 0; k < closePairs.size(); ++k)
+         {
+            unsigned int i = closePairs[k].first,
+                         j = closePairs[k].second;
+
+            if (absorbed[i] || absorbed[j]) continue;
+
+            if (heaviest[clumps[j]] == j) std::swap(i, j);
+            if (heaviest[clumps[i]] != i) continue;
+
+            const particle &p1  = pVectorOld[i],
+                           &p2  = pVectorOld[j];
+            const double    gap = magnitude(displacement(p1, p2)) - p1.radius - p2.radius;
+
+            if (gap < gaps[i])
+            {
+               gaps[i]    = gap;
+               closest[i] = j;
+            }
+         }
+
+         for (unsigned int i = 0; i < n; ++i)
+         {
+            if (closest[i] == n) continue;
+
+            // Two stars that have just met are not yet in the same clump, so might each choose the
+            // other, or the same particle.
+            if (absorbed[i] || absorbed[closest[i]]) continue;
+
+            absorbParticle(pVectorOld[i], pVectorOld[closest[i]]);
+            absorbed[closest[i]] = true;
+            anyAbsorbed          = true;
+         }
+      }
+
+      if (anyAbsorbed) updateAfterAbsorption(absorbed);
+   }
+
+   /*
+    * Given that particles in the OLD array have absorbed others between time steps, remove each
+    * particle i for which absorbed[i] is true, and make the NEW array the same.
+    */
+   void universe::updateAfterAbsorption(const std::vector<bool> &absorbed)
+   {
+      if (wrapEdges)
+      {
+         for (unsigned int i = 0; i < pVectorOld.size(); ++i) wrap(pVectorOld[i].pos);
+      }
+
+      pVectorNew = pVectorOld;
+      removeParticles(absorbed);
+      findClosePairs(pVectorNew);
    }
 
    /*
     * Replace each clump that has finished its evolution with a black hole that has the same total
-    * mass, momentum, and centre of mass.
+    * mass, momentum, and centre of mass.  Return true if there were any.
     */
-   void universe::collapseStars(const std::vector<unsigned int> &clumps)
+   bool universe::collapseStars(const std::vector<unsigned int> &clumps)
    {
       // Make a new black hole denser than other particles of the same mass by the ratio wanted.
       const double radiusPerKg =
@@ -1314,16 +1519,9 @@ namespace bigBang
          }
       }
 
-      if (!collapsed) return;
+      if (collapsed) updateAfterAbsorption(absorbed);
 
-      if (wrapEdges)
-      {
-         for (unsigned int i = 0; i < pVectorOld.size(); ++i) wrap(pVectorOld[i].pos);
-      }
-
-      pVectorNew = pVectorOld;
-      removeParticles(absorbed);
-      findClosePairs(pVectorNew);
+      return collapsed;
    }
 
    /*
@@ -1501,12 +1699,25 @@ namespace bigBang
 
       contactsTimeStep = timeStep;
 
+      // The passes below take much of the total time, so use compact copies of the data that they
+      // need, and do the divisions beforehand.
+      std::vector<rec2vector> velocities(pVectorNew.size());
+      std::vector<double>     inverseMasses(pVectorNew.size()),
+                              effectiveMasses(contacts.size()); // Push / change in velocity.
+
+      for (unsigned int i = 0; i < pVectorNew.size(); ++i)
+      {
+         velocities[i]    = pVectorNew[i].vel;
+         inverseMasses[i] = 1.0 / pVectorOld[i].mass;
+      }
+
       for (unsigned int k = 0; k < contacts.size(); ++k)
       {
          const contact &c = contacts[k];
 
-         pVectorNew[c.i].vel -= c.push / pVectorOld[c.i].mass * c.unit;
-         pVectorNew[c.j].vel += c.push / pVectorOld[c.j].mass * c.unit;
+         velocities[c.i]    -= c.push * inverseMasses[c.i] * c.unit;
+         velocities[c.j]    += c.push * inverseMasses[c.j] * c.unit;
+         effectiveMasses[k]  = 1.0 / (inverseMasses[c.i] + inverseMasses[c.j]);
       }
 
       const int    maxPasses = 200;
@@ -1519,23 +1730,25 @@ namespace bigBang
          for (unsigned int k = 0; k < contacts.size(); ++k)
          {
             contact      &c       = contacts[k];
-            rec2vector   &v1      = pVectorNew[c.i].vel,
-                         &v2      = pVectorNew[c.j].vel;
-            const double  m1      = pVectorOld[c.i].mass,
-                          m2      = pVectorOld[c.j].mass,
+            rec2vector   &v1      = velocities[c.i],
+                         &v2      = velocities[c.j];
+            const double  w1      = inverseMasses[c.i],
+                          w2      = inverseMasses[c.j],
                           excess  = vectDotProduct(v1 - v2, c.unit) - c.maxApproachSpeed,
-                          newPush = std::max(0.0, c.push + excess / (1.0 / m1 + 1.0 / m2)),
+                          newPush = std::max(0.0, c.push + excess * effectiveMasses[k]),
                           change  = newPush - c.push;
 
-            v1     -= change / m1 * c.unit;
-            v2     += change / m2 * c.unit;
+            v1     -= change * w1 * c.unit;
+            v2     += change * w2 * c.unit;
             c.push  = newPush;
 
-            if (fabs(change) / std::min(m1, m2) > tolerance) consistent = false;
+            if (fabs(change) * std::max(w1, w2) > tolerance) consistent = false;
          }
 
          if (consistent) break;
       }
+
+      for (unsigned int i = 0; i < pVectorNew.size(); ++i) pVectorNew[i].vel = velocities[i];
    }
 
    /*
