@@ -55,7 +55,7 @@ namespace
    // Stages of the evolution of a clump of particles (see evolveStars()).
    const double
    brightMass    =  200.0, // (kg) Dust becomes bright.
-   starMass      =  500.0, // (kg) A star forms.  It is blue at first, and red by blackHoleMass.
+   starMass      =  625.0, // (kg) A star forms.  It is blue at first, and red by blackHoleMass.
    blackHoleMass = 3000.0; // (kg) The star collapses into a black hole.  This is rare, since it is
                            // most of the mass of even the heaviest universes.
 
@@ -642,6 +642,8 @@ namespace bigBang
       {
          if (!pVectorOld[i].isStar) drawParticle(pVectorOld[i], metresPerPixel);
       }
+
+      if (!showMasses) return;
 
       // Do this last, so that no number is hidden by another particle.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
