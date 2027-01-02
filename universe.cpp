@@ -126,7 +126,6 @@ namespace
    // The masses are multiples of that of the disc.
    struct galaxyInfo
    {
-      const char *name;
       double bulgeMass,       // Of the particles of the bulge, a round swarm of stars.
              unseenBulgeMass, // The rest of the bulge.  Like the halo, this has no particles,
                               //   as too few would be left for the disc.
@@ -145,10 +144,10 @@ namespace
    // degrees from a circle, those of Sb at 30, and those of Sc at 35.
    const galaxyInfo galaxyTypes[] =
    {
-      {"S0", 0.3, 1.0, 3.0, 2.2, 0.0}, // Lenticular.  No gas, so no arms.
-      {"Sa", 0.2, 6.0, 0.0, 1.5, 1.0},
-      {"Sb", 0.2, 0.8, 3.0, 1.2, 0.7},
-      {"Sc", 0.0, 0.0, 3.0, 1.2, 0.7}  // No bulge.
+      {0.3, 1.0, 3.0, 2.2, 0.0}, // S0 (lenticular).  No gas, so no arms.
+      {0.2, 6.0, 0.0, 1.5, 1.0}, // Sa.
+      {0.2, 0.8, 3.0, 1.2, 0.7}, // Sb.
+      {0.0, 0.0, 3.0, 1.2, 0.7}  // Sc.  No bulge.
    };
 
    // These are used when creating a universe.
@@ -918,14 +917,6 @@ namespace bigBang
       // The total momentum must remain zero, so that the particles do not all drift out of view.
       // Subtracting the same velocity from every particle does not affect their relative velocities.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i) pVectorOld[i].vel -= momentum / totalMass;
-   }
-
-   /*
-    *
-    */
-   const char *universe::galaxyTypeName(int galaxyType)
-   {
-      return galaxyTypes[galaxyType].name;
    }
 
    /*

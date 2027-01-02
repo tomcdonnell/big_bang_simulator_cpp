@@ -66,7 +66,7 @@ namespace bigBang
       {"WrapGravity"      ,  0,    1,    1, 1.0 , NULL      },
       {"ShowMasses"       ,  0,    1,    1, 1.0 , NULL      },
       {"Galaxy"           ,  0,    1,    1, 1.0 , NULL      },
-      {"GalaxyType"       ,  0,    3,    1, 1.0 , "%.0f"    }, // Displayed as a name.
+      {"GalaxyType"       ,  0,    3,    1, 1.0 , "%.0f"    }, // Must be a whole number.
       {"Randomize"        ,  0,    1,    1, 1.0 , NULL      },
       {"Scenario"         ,  0,    5,    1, 1.0 , "%.0f"    }  // 5 is nScenarios().
    };
@@ -95,17 +95,6 @@ namespace bigBang
       const double position = floor(value * settingInfos[id].stepsPerUnit + 0.5);
 
       return (int)std::max((double)minPosition(id), std::min(position, (double)maxPosition(id)));
-   }
-
-   /*
-    * Write the value as it should be displayed to the user.
-    */
-   void writeValue(int id, int position, char text[32])
-   {
-      const double value = valueOfPosition(id, position);
-
-      if (id == GALAXY_TYPE) snprintf(text, 32, "%s", universe::galaxyTypeName((int)value));
-      else                   snprintf(text, 32, settingInfos[id].format, value);
    }
 
    /*

@@ -15,8 +15,8 @@ namespace bigBang
 {
    // The order must match that of the table in "settings.cpp", and of the controls in
    // "settings.rc".
-   // (There is no control for MAX_MASS, since that for MIN_MASS sets both.  SCENARIO has a group of
-   // radio buttons.)
+   // (There is no control for MAX_MASS, since that for MIN_MASS sets both.  GALAXY_TYPE and
+   // SCENARIO each have a group of radio buttons.)
    enum settingId
    {
       N_PARTICLES      ,
@@ -59,7 +59,7 @@ namespace bigBang
                   maxValue,
                   stepsPerUnit;
       double      oldStep;      // Value of each step in the earlier versions.
-      const char *format;       // Used by writeValue() (NULL for a checkbox).
+      const char *format;       // Used to display the value (NULL for a checkbox).
    };
 
    extern const settingInfo settingInfos[N_SETTINGS];
@@ -87,7 +87,6 @@ namespace bigBang
    }
 
    int  positionOfValue(int id, double value);
-   void writeValue(int id, int position, char text[32]); // For display beside a slider.
    int  defaultPosition(int id);
    int  loadPosition(int id);
    bool savePosition(int id, int position);

@@ -44,6 +44,7 @@ namespace
    void showSelectedPage(HWND window);
    HWND getControl(HWND window, int controlId);
 
+   int  firstRadioButton(int id);
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
@@ -154,17 +155,33 @@ namespace
    }
 
    /*
+    * Return the id of the first of the setting's radio buttons, or 0 if it has none.  There is one
+    * for each position.
+    */
+   int firstRadioButton(int id)
+   {
+      switch (id)
+      {
+       case GALAXY_TYPE: return FIRST_GALAXY_TYPE;
+       case SCENARIO   : return FIRST_SCENARIO;
+       default         : return 0;
+      }
+   }
+
+   /*
     *
     */
    void setPosition(HWND window, int id, int position)
    {
-      if (id == SCENARIO)
+      const int firstButton = firstRadioButton(id);
+
+      if (firstButton != 0)
       {
-         for (int i = 0; i <= nScenarios(); ++i)
+         for (int i = 0; i <= maxPosition(id); ++i)
          {
             SendMessage
             (
-               getControl(window, FIRST_SCENARIO + i), BM_SETCHECK,
+               getControl(window, firstButton + i), BM_SETCHECK,
                (i == position)? BST_CHECKED: BST_UNCHECKED, 0
             );
          }
@@ -199,14 +216,16 @@ namespace
     */
    int getPosition(HWND window, int id)
    {
-      if (id == SCENARIO)
+      const int firstButton = firstRadioButton(id);
+
+      if (firstButton != 0)
       {
          int i = 0;
 
          while
          (
-            i < nScenarios() &&
-            SendMessage(getControl(window, FIRST_SCENARIO + i), BM_GETCHECK, 0, 0) != BST_CHECKED
+            i < maxPosition(id) &&
+            SendMessage(getControl(window, firstButton + i), BM_GETCHECK, 0, 0) != BST_CHECKED
          )
          {
             ++i;
@@ -253,7 +272,9 @@ namespace
          return;
       }
 
-      writeValue(id, getPosition(window, id), text);
+      const double value = valueOfPosition(id, getPosition(window, id));
+
+      snprintf(text, sizeof(text), settingInfos[id].format, value);
       SetWindowTextA(getControl(window, FIRST_VALUE + id), text);
    }
 
@@ -334,6 +355,14 @@ namespace
          EnableWindow(getControl(window, FIRST_CONTROL + id), enabled);
          EnableWindow(getControl(window, FIRST_VALUE   + id), enabled);
       }
+
+      for (int i = 0; i <= maxPosition(GALAXY_TYPE); ++i)
+      {
+         EnableWindow
+         (
+            getControl(window, FIRST_GALAXY_TYPE + i), settingHasEffect(GALAXY_TYPE, positions)
+         );
+      }
    }
 
    /*
@@ -392,6 +421,16 @@ namespace
          )
          {
             changeScenario(window, LOWORD(wParam) - FIRST_SCENARIO);
+            return TRUE;
+         }
+
+         if
+         (
+            LOWORD(wParam) >= FIRST_GALAXY_TYPE &&
+            LOWORD(wParam) <= FIRST_GALAXY_TYPE + maxPosition(GALAXY_TYPE)
+         )
+         {
+            updateControls(window);
             return TRUE;
          }
 

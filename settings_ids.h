@@ -30,6 +30,8 @@
 #define FIRST_SCENARIO             300
 #define FIRST_SCENARIO_EXPLANATION 320
 
+#define FIRST_GALAXY_TYPE 340 // One radio button for each type of galaxy.
+
 #endif
 
 /*******************************************END*OF*FILE********************************************/

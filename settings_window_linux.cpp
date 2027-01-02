@@ -34,6 +34,7 @@ namespace
    };
 
    const int nTabs          = sizeof(tabNames) / sizeof(tabNames[0]),
+             galaxyTab      = 4,
              screensaverTab = nTabs - 1;
 
    /*
@@ -131,14 +132,6 @@ namespace
          "and form again.  Best with 1500 or more particles."
       },
       {
-         4, GALAXY_TYPE, "Galaxy type",
-         "The types are those of the Hubble sequence:\n"
-         "S0 (lenticular): a large bulge of old stars, and no gas, so no spiral arms form.\n"
-         "Sa: a heavy bulge, and tight spiral arms.\n"
-         "Sb: a lighter bulge, and looser arms.\n"
-         "Sc: no bulge, and the loosest arms."
-      },
-      {
          5, SPEED_PERCENT, "Time scale",
          "Rate at which simulated time passes.  At 100%, one minute is simulated every second.  "
          "Changes only how quickly events are shown, not the physics."
@@ -153,12 +146,28 @@ namespace
 
    const int nControls = sizeof(controls) / sizeof(controls[0]);
 
+   struct galaxyTypeInfo
+   {
+      const char *name,
+                 *explanation;
+   };
+
+   const galaxyTypeInfo galaxyTypeInfos[] =
+   {
+      {"S0 (lenticular)", "A large bulge of old stars, and no gas, so no spiral arms form."},
+      {"Sa"             , "A heavy bulge, and tight spiral arms."},
+      {"Sb"             , "A lighter bulge, and looser arms."},
+      {"Sc"             , "No bulge, and the loosest arms."}
+   };
+
    GtkWidget *settingWidgets[N_SETTINGS], // A slider or checkbox for each, indexed by settingId.
-                                          //   (NULL for SCENARIO)
+                                          //   (NULL for those that have radio buttons.)
              *autostartCheckbox,
              *delaySlider;
 
-   std::vector<GtkWidget *> scenarioButtons; // One for each, and then for 'Custom'.
+   // The radio buttons for SCENARIO (the last is for 'Custom') and GALAXY_TYPE, indexed by
+   // settingId and then by position.
+   std::vector<GtkWidget *> radioButtons[N_SETTINGS];
 
    GtkWidget *createPage(void);
    GtkWidget *createSlider(double min, double max, double step);
@@ -167,7 +176,12 @@ namespace
    void addSlider(GtkWidget *page, const char *label, GtkWidget *slider, const char *explanation);
    void addCheckbox(GtkWidget *page, GtkWidget *checkbox, const char *explanation);
    void addSetting(GtkWidget *page, const controlInfo &);
+   void addRadioButton
+   (
+      GtkWidget *page, int id, const char *label, const char *explanation, int indent
+   );
    void addScenarios(GtkWidget *page);
+   void addGalaxyTypes(GtkWidget *page);
    void addScreensaverControls(GtkWidget *page);
 
    inline bool isCheckbox(int id) {return settingInfos[id].format == NULL;}
@@ -226,6 +240,7 @@ namespace bigBang
       for (int i = 0; i < nControls; ++i) addSetting(pages[controls[i].tab], controls[i]);
 
       addScenarios(pages[0]);
+      addGalaxyTypes(pages[galaxyTab]);
       addScreensaverControls(pages[screensaverTab]);
 
       gtk_box_pack_start(GTK_BOX(space), notebook, TRUE, TRUE, 0);
@@ -393,6 +408,28 @@ namespace
    }
 
    /*
+    * Add another to the group of radio buttons for the setting.
+    */
+   void addRadioButton
+   (
+      GtkWidget *page, int id, const char *label, const char *explanation, int indent
+   )
+   {
+      std::vector<GtkWidget *> &buttons = radioButtons[id];
+
+      GtkWidget *const button = gtk_radio_button_new_with_label_from_widget
+      (
+         (buttons.empty())? NULL: GTK_RADIO_BUTTON(buttons[0]), label
+      ),
+      *const text = createExplanation(explanation, indent + 24);
+
+      gtk_widget_set_margin_start(button, indent);
+      gtk_grid_attach_next_to(GTK_GRID(page), button, NULL, GTK_POS_BOTTOM, 2, 1);
+      gtk_grid_attach_next_to(GTK_GRID(page), text, button, GTK_POS_BOTTOM, 2, 1);
+      buttons.push_back(button);
+   }
+
+   /*
     * Add a radio button for each scenario, and for 'Custom'.
     */
    void addScenarios(GtkWidget *page)
@@ -405,20 +442,40 @@ namespace
       );
       gtk_grid_attach_next_to(GTK_GRID(page), introduction, NULL, GTK_POS_BOTTOM, 2, 1);
 
-      GtkWidget *button = NULL;
-
       for (int i = 0; i <= nScenarios(); ++i)
       {
-         button = gtk_radio_button_new_with_label_from_widget
-         (
-            (button == NULL)? NULL: GTK_RADIO_BUTTON(button), scenarioName(i)
-         );
-
-         addCheckbox(page, button, scenarioExplanation(i));
-         scenarioButtons.push_back(button);
+         addRadioButton(page, SCENARIO, scenarioName(i), scenarioExplanation(i), 0);
 
          // (The signal "toggled" would not be sent if the button were already selected.)
-         g_signal_connect(button, "clicked", G_CALLBACK(scenarioChanged), GINT_TO_POINTER(i));
+         g_signal_connect
+         (
+            radioButtons[SCENARIO][i], "clicked", G_CALLBACK(scenarioChanged), GINT_TO_POINTER(i)
+         );
+      }
+   }
+
+   /*
+    *
+    */
+   void addGalaxyTypes(GtkWidget *page)
+   {
+      GtkWidget *const heading = gtk_label_new("Type, from the Hubble sequence:");
+
+      gtk_label_set_xalign(GTK_LABEL(heading), 0.0);
+      gtk_widget_set_margin_start(heading, 24);
+      gtk_grid_attach_next_to(GTK_GRID(page), heading, NULL, GTK_POS_BOTTOM, 2, 1);
+
+      for (int i = 0; i <= maxPosition(GALAXY_TYPE); ++i)
+      {
+         const galaxyTypeInfo &info = galaxyTypeInfos[i];
+
+         addRadioButton(page, GALAXY_TYPE, info.name, info.explanation, 24);
+
+         g_signal_connect
+         (
+            radioButtons[GALAXY_TYPE][i], "toggled", G_CALLBACK(valueChanged),
+            GINT_TO_POINTER(GALAXY_TYPE)
+         );
       }
    }
 
@@ -460,12 +517,12 @@ namespace
     */
    void setPosition(int id, int position)
    {
-      if (id == SCENARIO)
+      if (!radioButtons[id].empty())
       {
          const bool wasUpdating = isUpdating;
 
          isUpdating = true; // Otherwise this would be treated as a click.
-         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(scenarioButtons[position]), TRUE);
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(radioButtons[id][position]), TRUE);
          isUpdating = wasUpdating;
          return;
       }
@@ -481,11 +538,19 @@ namespace
     */
    int getPosition(int id)
    {
-      if (id == SCENARIO)
+      const std::vector<GtkWidget *> &buttons = radioButtons[id];
+
+      if (!buttons.empty())
       {
          int i = 0;
 
-         while (!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(scenarioButtons[i]))) ++i;
+         while
+         (
+            i < maxPosition(id) && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(buttons[i]))
+         )
+         {
+            ++i;
+         }
 
          return i;
       }
@@ -530,12 +595,12 @@ namespace
             name += " (changed)";
          }
 
-         gtk_button_set_label(GTK_BUTTON(scenarioButtons[i]), name.c_str());
+         gtk_button_set_label(GTK_BUTTON(radioButtons[SCENARIO][i]), name.c_str());
 
          // 'Custom' cannot be selected by the user, since it has no values of its own.
          gtk_widget_set_sensitive
          (
-            scenarioButtons[i],
+            radioButtons[SCENARIO][i],
             positions[RANDOMIZE] == 0 && (i < nScenarios() || i == scenario)
          );
       }
@@ -547,6 +612,14 @@ namespace
          if (settingWidgets[id] == NULL) continue;
 
          gtk_widget_set_sensitive(settingWidgets[id], settingHasEffect(id, positions));
+      }
+
+      for (int i = 0; i <= maxPosition(GALAXY_TYPE); ++i)
+      {
+         gtk_widget_set_sensitive
+         (
+            radioButtons[GALAXY_TYPE][i], settingHasEffect(GALAXY_TYPE, positions)
+         );
       }
 
       gtk_widget_set_sensitive
@@ -581,15 +654,11 @@ namespace
     */
    gchar *formatValue(GtkScale *, gdouble value, gpointer data)
    {
-      const int id       = GPOINTER_TO_INT(data),
-                position = (int)(value + 0.5);
+      const int id = GPOINTER_TO_INT(data);
 
-      if (id == MIN_MASS) return g_strdup_printf("%.1f kg", valueOfPosition(id, position));
+      const char *const format = (id == MIN_MASS)? "%.1f kg": settingInfos[id].format;
 
-      char text[32];
-      writeValue(id, position, text);
-
-      return g_strdup(text);
+      return g_strdup_printf(format, valueOfPosition(id, (int)(value + 0.5)));
    }
 
    /*

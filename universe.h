@@ -242,8 +242,6 @@ namespace bigBang
       // The value of centralMass for every galaxy.
       static double galaxyCentralMass(void) {return 0.05;}
 
-      static const char *galaxyTypeName(int galaxyType);
-
       void setShape(double aspectRatio); // Must be called before init().
       void init(void);
       void draw(double metresPerPixel);
@@ -424,7 +422,7 @@ namespace bigBang
                          // through each other, and they begin as a rotating disc inside a halo of
                          // dark matter (see createHalo()).  Takes the place of the settings that
                          // would conflict with this.
-      const int  galaxyType; // Index of galaxyTypes[], in "universe.cpp".
+      const int  galaxyType; // 0 to 3, for S0, Sa, Sb and Sc.  See galaxyTypes[] in "universe.cpp".
 
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.
