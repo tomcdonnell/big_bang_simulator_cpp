@@ -39,6 +39,8 @@ They are grouped under four tabs:
 - *Stars*: stellar evolution, the central body and the gas around it.
 - *Display*: time scale, refresh period and masses.  These are the only ones used if *Randomize settings on each restart* is checked.
 
+All the sliders except *Number of particles* can select values between whole numbers.  The left and right arrow keys move the selected slider by the smallest possible amount, for when the mouse is not precise enough.
+
 | Setting | Meaning |
 |---|---|
 | *Number of particles* | The time needed for the calculations grows with roughly the square of this number. |

@@ -40,35 +40,35 @@ STYLE PAGE_STYLE
 FONT 8, "MS Shell Dlg"
 BEGIN
    LTEXT   "&Number of particles"       , -1, 8, 8, 92, 10
-   CONTROL "", FIRST_CONTROL + 0, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 308, 14
-   RTEXT   "", FIRST_VALUE + 0, 412, 8, 42, 10
+   CONTROL "", FIRST_CONTROL + 0, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 288, 14
+   RTEXT   "", FIRST_VALUE + 0, 392, 8, 62, 10
    LTEXT   "The time needed for the calculations grows with roughly the square of this number.",
            -1, 107, 21, 347, 9
 
    LTEXT   "Pa&rticle mass"             , -1, 8, 41, 92, 10
-   CONTROL "", FIRST_CONTROL + 1, RANGE_SLIDER_CLASS, WS_TABSTOP, 102, 39, 308, 14
-   RTEXT   "", FIRST_VALUE + 1, 412, 41, 42, 10
+   CONTROL "", FIRST_CONTROL + 1, RANGE_SLIDER_CLASS, WS_TABSTOP, 102, 39, 288, 14
+   RTEXT   "", FIRST_VALUE + 1, 392, 41, 62, 10
    LTEXT   "The initial mass of each particle is random and between these, with small masses more "
            "likely.",
            -1, 107, 54, 347, 9
 
    LTEXT   "Radius of 1 &kg particle"   , -1, 8, 78, 92, 10
-   CONTROL "", FIRST_CONTROL + 3, TRACKBAR_CLASS, SLIDER_STYLE, 102, 76, 308, 14
-   RTEXT   "", FIRST_VALUE + 3, 412, 78, 42, 10
+   CONTROL "", FIRST_CONTROL + 3, TRACKBAR_CLASS, SLIDER_STYLE, 102, 76, 288, 14
+   RTEXT   "", FIRST_VALUE + 3, 392, 78, 62, 10
    LTEXT   "Radius is proportional to the cube root of mass, so that all particles have the same "
            "density.  Large values are best with few particles.",
            -1, 107, 91, 347, 17
 
    LTEXT   "Max initial &velocity"      , -1, 8, 119, 92, 10
-   CONTROL "", FIRST_CONTROL + 4, TRACKBAR_CLASS, SLIDER_STYLE, 102, 117, 308, 14
-   RTEXT   "", FIRST_VALUE + 4, 412, 119, 42, 10
+   CONTROL "", FIRST_CONTROL + 4, TRACKBAR_CLASS, SLIDER_STYLE, 102, 117, 288, 14
+   RTEXT   "", FIRST_VALUE + 4, 392, 119, 62, 10
    LTEXT   "The x and y components of each particle's initial velocity are random, and between "
            "plus and minus this value, in m/s.",
            -1, 107, 132, 347, 17
 
    LTEXT   "Initial &angular velocity"  , -1, 8, 160, 92, 10
-   CONTROL "", FIRST_CONTROL + 5, TRACKBAR_CLASS, SLIDER_STYLE, 102, 158, 308, 14
-   RTEXT   "", FIRST_VALUE + 5, 412, 160, 42, 10
+   CONTROL "", FIRST_CONTROL + 5, TRACKBAR_CLASS, SLIDER_STYLE, 102, 158, 288, 14
+   RTEXT   "", FIRST_VALUE + 5, 392, 160, 62, 10
    LTEXT   "Rotation of all the particles about their centre of mass.  At 100% it balances "
            "gravity, on average (with a central body, orbits are nearly circular).  Not used with "
            "periodic boundary conditions.",
@@ -80,15 +80,15 @@ STYLE PAGE_STYLE
 FONT 8, "MS Shell Dlg"
 BEGIN
    LTEXT   "&Gravitational constant"    , -1, 8, 8, 92, 10
-   CONTROL "", FIRST_CONTROL + 9, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 308, 14
-   RTEXT   "", FIRST_VALUE + 9, 412, 8, 42, 10
+   CONTROL "", FIRST_CONTROL + 9, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 288, 14
+   RTEXT   "", FIRST_VALUE + 9, 392, 8, 62, 10
    LTEXT   "G in F = Gmm/r\262, in Nm\262/kg\262, if the total mass is 100 kg.  G varies inversely "
            "with the total mass, so that the total gravity does not.",
            -1, 107, 21, 347, 17
 
    LTEXT   "&Coefficient of restitution", -1, 8, 49, 92, 10
-   CONTROL "", FIRST_CONTROL + 10, TRACKBAR_CLASS, SLIDER_STYLE, 102, 47, 308, 14
-   RTEXT   "", FIRST_VALUE + 10, 412, 49, 42, 10
+   CONTROL "", FIRST_CONTROL + 10, TRACKBAR_CLASS, SLIDER_STYLE, 102, 47, 288, 14
+   RTEXT   "", FIRST_VALUE + 10, 392, 49, 62, 10
    LTEXT   "Speed of separation after a collision / speed of approach.  0 is perfectly "
            "inelastic, and 1 is perfectly elastic.  Impacts slower than 1 m/s never rebound.",
            -1, 107, 62, 347, 17
@@ -121,23 +121,23 @@ BEGIN
            -1, 20, 20, 434, 17
 
    LTEXT   "Central &body mass"         , -1, 8, 50, 92, 10
-   CONTROL "", FIRST_CONTROL + 6, TRACKBAR_CLASS, SLIDER_STYLE, 102, 48, 308, 14
-   RTEXT   "", FIRST_VALUE + 6, 412, 50, 42, 10
+   CONTROL "", FIRST_CONTROL + 6, TRACKBAR_CLASS, SLIDER_STYLE, 102, 48, 288, 14
+   RTEXT   "", FIRST_VALUE + 6, 392, 50, 62, 10
    LTEXT   "Mass of a body at the centre, as a multiple of the total mass of the other particles.  "
            "It is a black hole from 3000 kg, or a star from 600 kg.  0 means no such body.",
            -1, 107, 63, 347, 17
 
    LTEXT   "Ga&s drag"                  , -1, 8, 93, 92, 10
-   CONTROL "", FIRST_CONTROL + 7, TRACKBAR_CLASS, SLIDER_STYLE, 102, 91, 308, 14
-   RTEXT   "", FIRST_VALUE + 7, 412, 93, 42, 10
+   CONTROL "", FIRST_CONTROL + 7, TRACKBAR_CLASS, SLIDER_STYLE, 102, 91, 288, 14
+   RTEXT   "", FIRST_VALUE + 7, 392, 93, 62, 10
    LTEXT   "Drag force on each particle, for each m/s of its velocity relative to gas that orbits "
            "the central body.  Gradually makes orbits circular.  Used only if there is a central "
            "body, and not with periodic boundary conditions.",
            -1, 107, 106, 347, 25
 
    LTEXT   "Gas &half-life"             , -1, 8, 136, 92, 10
-   CONTROL "", FIRST_CONTROL + 8, TRACKBAR_CLASS, SLIDER_STYLE, 102, 134, 308, 14
-   RTEXT   "", FIRST_VALUE + 8, 412, 136, 42, 10
+   CONTROL "", FIRST_CONTROL + 8, TRACKBAR_CLASS, SLIDER_STYLE, 102, 134, 288, 14
+   RTEXT   "", FIRST_VALUE + 8, 392, 136, 62, 10
    LTEXT   "Simulated time in which the gas drag halves, as the gas disperses.  0 means that it "
            "never disperses.  At a time scale of 100%, one minute passes every second.",
            -1, 107, 149, 347, 17
@@ -148,15 +148,15 @@ STYLE PAGE_STYLE
 FONT 8, "MS Shell Dlg"
 BEGIN
    LTEXT   "&Time scale"                , -1, 8, 8, 92, 10
-   CONTROL "", FIRST_CONTROL + 11, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 308, 14
-   RTEXT   "", FIRST_VALUE + 11, 412, 8, 42, 10
+   CONTROL "", FIRST_CONTROL + 11, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 288, 14
+   RTEXT   "", FIRST_VALUE + 11, 392, 8, 62, 10
    LTEXT   "Rate at which simulated time passes.  At 100%, one minute is simulated every "
            "second.  Changes only how quickly events are shown, not the physics.",
            -1, 107, 21, 347, 17
 
    LTEXT   "Re&fresh period"            , -1, 8, 51, 92, 10
-   CONTROL "", FIRST_CONTROL + 12, TRACKBAR_CLASS, SLIDER_STYLE, 102, 49, 308, 14
-   RTEXT   "", FIRST_VALUE + 12, 412, 51, 42, 10
+   CONTROL "", FIRST_CONTROL + 12, TRACKBAR_CLASS, SLIDER_STYLE, 102, 49, 288, 14
+   RTEXT   "", FIRST_VALUE + 12, 392, 51, 62, 10
    LTEXT   "Real time after which a new simulation begins.  It begins sooner if all the particles "
            "in the window form a single clump.",
            -1, 107, 64, 347, 17
