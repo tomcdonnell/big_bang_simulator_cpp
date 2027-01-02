@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Big Bang Simulator
+Comment=Watch particles form planets, stars and black holes
+Exec=big-bang-simulator
+Icon=big-bang-simulator
+Terminal=false
+Categories=Education;Science;Physics;
+Keywords=gravity;universe;planets;stars;screensaver;
+StartupWMClass=big-bang-simulator
+Actions=Screensaver;Settings;
+
+[Desktop Action Screensaver]
+Name=Fill the Screen
+Exec=big-bang-simulator --screensaver
+
+[Desktop Action Settings]
+Name=Settings
+Exec=big-bang-simulator --settings

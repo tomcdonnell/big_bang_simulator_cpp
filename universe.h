@@ -485,10 +485,10 @@ namespace bigBang
 
       if (wrapEdges)
       {
-              if (d.x >  halfWorldDim.x) d.x -= 2.0 * halfWorldDim.x;
+         if      (d.x >  halfWorldDim.x) d.x -= 2.0 * halfWorldDim.x;
          else if (d.x < -halfWorldDim.x) d.x += 2.0 * halfWorldDim.x;
 
-              if (d.y >  halfWorldDim.y) d.y -= 2.0 * halfWorldDim.y;
+         if      (d.y >  halfWorldDim.y) d.y -= 2.0 * halfWorldDim.y;
          else if (d.y < -halfWorldDim.y) d.y += 2.0 * halfWorldDim.y;
       }
 

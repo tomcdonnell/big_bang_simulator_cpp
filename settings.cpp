@@ -1,7 +1,7 @@
 /**************************************************************************************************\
 *
-* "settings.cpp" - Settings that can be changed by the user, and the window used to change them.
-*                  Settings are saved in the Windows registry.
+* "settings.cpp" - Settings that can be changed by the user.
+*                  Settings are saved in the Windows registry, or in a file (Linux version).
 *
 *         Author - Tom McDonnell 2026
 *
@@ -9,15 +9,19 @@
 
 // Includes ////////////////////////////////////////////////////////////////////////////////////////
 
-#include "range_slider.h"
 #include "settings.h"
-#include "settings_ids.h"
 #include "universe.h"
 
-#include <commctrl.h>
-#include <uxtheme.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 #include <algorithm>
+#include <fstream>
+#include <map>
+#include <string>
 
 #include <math.h>
 #include <stdio.h>
@@ -30,26 +34,19 @@ namespace
 {
    using namespace bigBang;
 
-   const char registryKey[] = "Software\\Big Bang Simulator";
+   double defaultValue(int id);
+   int    positionOfValue(int id, double value);
 
-   /*
-    * Sliders only have whole number positions.  The position of each is its value * stepsPerUnit.
-    * There are enough steps for the sliders to seem continuous, but few enough that the mouse can
-    * select almost any of them.  The position of a checkbox is 0 or 1.
-    *
-    * Earlier versions of this program saved positions instead of values, and had fewer steps.
-    */
-   struct settingInfo
-   {
-      const char *name;         // Name in registry.
-      int         minValue,
-                  maxValue,
-                  stepsPerUnit;
-      double      oldStep;      // Value of each step in the earlier versions.
-      const char *format;       // Used to display the value (NULL for a checkbox).
-   };
+   bool loadValue(int id, double &value);
+   bool saveValue(int id, double value);
+   bool deleteValue(int id);
+}
 
-   const settingInfo infos[N_SETTINGS] =
+// Global Constants ////////////////////////////////////////////////////////////////////////////////
+
+namespace bigBang
+{
+   const settingInfo settingInfos[N_SETTINGS] =
    {
       {"Particles"        ,  2, 5000,    1, 1.0 , "%.0f"    }, // Must be a whole number.
       {"MinMass"          ,  1,   20,   10, 1.0 , "%.1f"    },
@@ -71,39 +68,6 @@ namespace
       {"ShowMasses"       ,  0,    1,    1, 1.0 , NULL      },
       {"Randomize"        ,  0,    1,    1, 1.0 , NULL      }
    };
-
-   inline int minPosition(int id) {return infos[id].minValue * infos[id].stepsPerUnit;}
-   inline int maxPosition(int id) {return infos[id].maxValue * infos[id].stepsPerUnit;}
-
-   inline double valueOfPosition(int id, int position)
-   {
-      return (double)position / infos[id].stepsPerUnit;
-   }
-
-   // The names of the tabs, in order.  The page for each is in "settings.rc".
-   const char *const tabNames[] = {"Particles", "Physics", "Stars", "Display"};
-   const int         nTabs      = sizeof(tabNames) / sizeof(tabNames[0]);
-
-   double defaultValue(int id);
-   int    positionOfValue(int id, double value);
-   int    defaultPosition(int id);
-   int    loadPosition(int id);
-   bool   savePosition(int id, int position);
-
-   // The two masses share one slider.
-   inline bool isMass(int id) {return id == MIN_MASS || id == MAX_MASS;}
-
-   void createPages(HWND window);
-   void showSelectedPage(HWND window);
-   HWND getControl(HWND window, int controlId);
-
-   void setPosition(HWND window, int id, int position);
-   int  getPosition(HWND window, int id);
-   void displayValue(HWND window, int id);
-   void enableControls(HWND window);
-
-   INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
-   INT_PTR CALLBACK handlePageMessage(HWND, UINT, WPARAM, LPARAM);
 }
 
 // Function Definitions ////////////////////////////////////////////////////////////////////////////
@@ -122,21 +86,69 @@ namespace bigBang
    }
 
    /*
-    * Display the settings window, and wait for it to be closed.
+    *
     */
-   int showSettingsWindow(HWND parent)
+   int defaultPosition(int id)
    {
-      INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_BAR_CLASSES | ICC_TAB_CLASSES};
-      InitCommonControlsEx(&controls);
-      registerRangeSlider();
+      return positionOfValue(id, defaultValue(id));
+   }
 
-      const INT_PTR result = DialogBoxParamA
+   /*
+    * Return the slider position for the saved value, or for the default if none has been saved.
+    */
+   int loadPosition(int id)
+   {
+      const settingInfo &info = settingInfos[id];
+      double             value;
+
+      // Ignore values that this program could not have saved.  (The form of the condition is such
+      // that a value that is not a number is also ignored.)
+      if (!loadValue(id, value) || !(value >= info.minValue && value <= info.maxValue))
+      {
+         return defaultPosition(id);
+      }
+
+      return positionOfValue(id, value);
+   }
+
+   /*
+    * Return false if unsuccessful.
+    * Defaults are not saved, so that if they are changed in "universe.h" the change has an effect.
+    */
+   bool savePosition(int id, int position)
+   {
+      return
       (
-         GetModuleHandle(NULL), MAKEINTRESOURCEA(SETTINGS_WINDOW),
-         IsWindow(parent)? parent: NULL, handleMessage, 0
+         (position == defaultPosition(id))?
+         deleteValue(id): saveValue(id, valueOfPosition(id, position))
       );
+   }
 
-      return (result > 0)? EXIT_SUCCESS: EXIT_FAILURE;
+   /*
+    * Return true if the setting has an effect, given the positions of all of them.  WRAP_GRAVITY
+    * has an effect only if WRAP_EDGES is selected, and INITIAL_ROTATION and GAS_DRAG only if it is
+    * not.  GAS_DRAG also needs a central body, and GAS_HALF_LIFE needs gas drag.  If RANDOMIZE is
+    * selected, only the settings that chooseRandomSettings() does not change have an effect.
+    */
+   bool settingHasEffect(int id, const int positions[N_SETTINGS])
+   {
+      const bool randomize = (positions[RANDOMIZE ] == 1),
+                 wrapEdges = (positions[WRAP_EDGES] == 1),
+                 gasOrbits = (!wrapEdges && positions[CENTRAL_MASS] > 0),
+                 gasDrags  = (gasOrbits && positions[GAS_DRAG] > 0);
+
+      switch (id)
+      {
+       case SPEED_PERCENT   :
+       case REFRESH_PERIOD  :
+       case SHOW_MASSES     :
+       case RANDOMIZE       : return true;
+       case WRAP_GRAVITY    : return !randomize &&  wrapEdges;
+       case INITIAL_ROTATION: return !randomize && !wrapEdges;
+       case GAS_DRAG        : return !randomize &&  gasOrbits;
+       case GAS_HALF_LIFE   : return !randomize &&  gasDrags;
+       default              : return !randomize;
+      }
    }
 }
 
@@ -181,23 +193,38 @@ namespace
     */
    int positionOfValue(int id, double value)
    {
-      const double position = floor(value * infos[id].stepsPerUnit + 0.5);
+      const double position = floor(value * settingInfos[id].stepsPerUnit + 0.5);
 
       return (int)std::max((double)minPosition(id), std::min(position, (double)maxPosition(id)));
    }
 
    /*
-    *
+    * Convert text to a number.  Return false if it is not one.
     */
-   int defaultPosition(int id)
+   bool readNumber(const char *text, double &value)
    {
-      return positionOfValue(id, defaultValue(id));
+      char *end;
+      value = strtod(text, &end);
+
+      return end != text && *end == '\0';
    }
 
    /*
-    * Return the slider position for the saved value, or for the default if none has been saved.
+    * The format has enough digits for any value that a slider can select.
     */
-   int loadPosition(int id)
+   void writeNumber(double value, char text[32])
+   {
+      snprintf(text, 32, "%.10g", value);
+   }
+
+#ifdef _WIN32
+
+   const char registryKey[] = "Software\\Big Bang Simulator";
+
+   /*
+    * Return false if there is no saved value.
+    */
+   bool loadValue(int id, double &value)
    {
       // Values are saved as text.  Earlier versions saved the position, as a number.
       union {char text[32]; DWORD position;} data = {""};
@@ -207,40 +234,27 @@ namespace
 
       if (RegOpenKeyExA(HKEY_CURRENT_USER, registryKey, 0, KEY_READ, &key) != ERROR_SUCCESS)
       {
-         return defaultPosition(id);
+         return false;
       }
 
       const LONG result =
-         RegQueryValueExA(key, infos[id].name, NULL, &type, (BYTE *)data.text, &size);
+         RegQueryValueExA(key, settingInfos[id].name, NULL, &type, (BYTE *)data.text, &size);
 
       RegCloseKey(key);
 
-      if (result != ERROR_SUCCESS) return defaultPosition(id);
+      if (result != ERROR_SUCCESS) return false;
 
-      double value;
+      if (type == REG_SZ) return readNumber(data.text, value);
 
-      if      (type == REG_DWORD) value = data.position * infos[id].oldStep;
-      else if (type == REG_SZ   )
-      {
-         char *end;
-         value = strtod(data.text, &end);
+      value = data.position * settingInfos[id].oldStep;
 
-         if (end == data.text || *end != '\0') return defaultPosition(id);
-      }
-      else return defaultPosition(id);
-
-      // Ignore values that this program could not have saved.  (The form of the condition is such
-      // that a value that is not a number is also ignored.)
-      if (!(value >= infos[id].minValue && value <= infos[id].maxValue)) return defaultPosition(id);
-
-      return positionOfValue(id, value);
+      return type == REG_DWORD;
    }
 
    /*
     * Return false if unsuccessful.
-    * Defaults are not saved, so that if they are changed in "universe.h" the change has an effect.
     */
-   bool savePosition(int id, int position)
+   bool saveValue(int id, double value)
    {
       HKEY key;
 
@@ -256,24 +270,13 @@ namespace
          return false;
       }
 
-      LONG result;
+      char text[32];
+      writeNumber(value, text);
 
-      if (position == defaultPosition(id))
-      {
-         result = RegDeleteValueA(key, infos[id].name);
-
-         if (result == ERROR_FILE_NOT_FOUND) result = ERROR_SUCCESS; // There was no saved value.
-      }
-      else
-      {
-         char text[32];
-         snprintf(text, sizeof(text), "%.10g", valueOfPosition(id, position));
-
-         result = RegSetValueExA
-         (
-            key, infos[id].name, 0, REG_SZ, (const BYTE *)text, strlen(text) + 1
-         );
-      }
+      const LONG result = RegSetValueExA
+      (
+         key, settingInfos[id].name, 0, REG_SZ, (const BYTE *)text, strlen(text) + 1
+      );
 
       RegCloseKey(key);
 
@@ -281,297 +284,125 @@ namespace
    }
 
    /*
-    * Create the tabs, and a page for each.  The pages are child windows that occupy the same space.
+    * Return false if unsuccessful.  (It is not a failure if there was no saved value.)
     */
-   void createPages(HWND window)
+   bool deleteValue(int id)
    {
-      const HWND tabs = GetDlgItem(window, TAB_CONTROL);
+      HKEY       key;
+      const LONG opened = RegOpenKeyExA(HKEY_CURRENT_USER, registryKey, 0, KEY_WRITE, &key);
 
-      SendMessage(tabs, TCM_SETPADDING, 0, MAKELPARAM(12, 4)); // (pixels) Space around each name.
+      if (opened != ERROR_SUCCESS) return opened == ERROR_FILE_NOT_FOUND;
 
-      for (int i = 0; i < nTabs; ++i)
-      {
-         TCITEMA item = {TCIF_TEXT};
-         item.pszText = (char *)tabNames[i];
-         SendMessage(tabs, TCM_INSERTITEMA, i, (LPARAM)&item);
-      }
+      const LONG result = RegDeleteValueA(key, settingInfos[id].name);
 
-      // Find the space inside the tab control, relative to the settings window.
-      RECT area;
-      GetWindowRect(tabs, &area);
-      MapWindowPoints(NULL, window, (POINT *)&area, 2);
-      SendMessage(tabs, TCM_ADJUSTRECT, FALSE, (LPARAM)&area);
+      RegCloseKey(key);
 
-      for (int i = 0; i < nTabs; ++i)
-      {
-         const HWND page = CreateDialogParamA
-         (
-            GetModuleHandle(NULL), MAKEINTRESOURCEA(FIRST_PAGE + i), window, handlePageMessage, 0
-         );
+      return result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND;
+   }
 
-         SetWindowLongPtr(page, GWLP_ID, FIRST_PAGE + i);
-         EnableThemeDialogTexture(page, ETDT_ENABLETAB);
+#else
 
-         SetWindowPos
-         (
-            page, HWND_TOP,
-            area.left, area.top, area.right - area.left, area.bottom - area.top, SWP_NOACTIVATE
-         );
-      }
+   typedef std::map<std::string, std::string> textMap; // Saved values, indexed by name.
 
-      showSelectedPage(window);
+   /*
+    * Return the directory in which programs should save their settings (see the "XDG Base Directory
+    * Specification").
+    */
+   std::string configDirectory(void)
+   {
+      const char *const config = getenv("XDG_CONFIG_HOME"),
+                 *const home   = getenv("HOME");
+
+      if (config != NULL && config[0] == '/') return config;
+
+      return std::string((home != NULL)? home: "") + "/.config";
    }
 
    /*
     *
     */
-   void showSelectedPage(HWND window)
+   std::string settingsFilename(void)
    {
-      const int selected = SendDlgItemMessage(window, TAB_CONTROL, TCM_GETCURSEL, 0, 0);
-
-      for (int i = 0; i < nTabs; ++i)
-      {
-         ShowWindow(GetDlgItem(window, FIRST_PAGE + i), (i == selected)? SW_SHOW: SW_HIDE);
-      }
+      return configDirectory() + "/big-bang-simulator.conf";
    }
 
    /*
-    * Return the control with the given id, whether it is on a page or in the settings window
-    * itself, or NULL if there is none.
+    * Each line of the file is a name and a value, separated by '='.
     */
-   HWND getControl(HWND window, int controlId)
+   textMap readFile(void)
    {
-      HWND control = GetDlgItem(window, controlId);
+      std::ifstream file(settingsFilename().c_str());
+      std::string   line;
+      textMap       values;
 
-      for (int i = 0; i < nTabs && control == NULL; ++i)
+      while (std::getline(file, line))
       {
-         control = GetDlgItem(GetDlgItem(window, FIRST_PAGE + i), controlId);
+         const size_t i = line.find('=');
+
+         if (i != std::string::npos) values[line.substr(0, i)] = line.substr(i + 1);
       }
 
-      return control;
+      return values;
    }
 
    /*
-    *
+    * Return false if unsuccessful, in which case the existing file is unchanged.
     */
-   void setPosition(HWND window, int id, int position)
+   bool writeFile(const textMap &values)
    {
-      if (infos[id].format == NULL)
+      const std::string filename = settingsFilename(),
+                        newName  = filename + ".new";
+
+      mkdir(configDirectory().c_str(), 0700); // Has no effect if it exists.
+
+      std::ofstream file(newName.c_str());
+
+      for (textMap::const_iterator i = values.begin(); i != values.end(); ++i)
       {
-         SendMessage
-         (
-            getControl(window, FIRST_CONTROL + id), BM_SETCHECK,
-            (position == 1)? BST_CHECKED: BST_UNCHECKED, 0
-         );
-         return;
+         file << i->first << '=' << i->second << '\n';
       }
 
-      if (isMass(id))
-      {
-         setRangeSliderPosition
-         (
-            getControl(window, FIRST_CONTROL + MIN_MASS),
-            (id == MIN_MASS)? LOWER_HANDLE: UPPER_HANDLE, position
-         );
-      }
-      else SendMessage(getControl(window, FIRST_CONTROL + id), TBM_SETPOS, TRUE, position);
+      file.close();
 
-      displayValue(window, id);
+      return !file.fail() && rename(newName.c_str(), filename.c_str()) == 0;
    }
 
    /*
-    *
+    * Return false if there is no saved value.
     */
-   int getPosition(HWND window, int id)
+   bool loadValue(int id, double &value)
    {
-      if (infos[id].format == NULL)
-      {
-         const HWND checkbox = getControl(window, FIRST_CONTROL + id);
+      const textMap                 values = readFile();
+      const textMap::const_iterator i      = values.find(settingInfos[id].name);
 
-         return (SendMessage(checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED)? 1: 0;
-      }
-
-      if (isMass(id))
-      {
-         return getRangeSliderPosition
-         (
-            getControl(window, FIRST_CONTROL + MIN_MASS),
-            (id == MIN_MASS)? LOWER_HANDLE: UPPER_HANDLE
-         );
-      }
-
-      return SendMessage(getControl(window, FIRST_CONTROL + id), TBM_GETPOS, 0, 0);
+      return i != values.end() && readNumber(i->second.c_str(), value);
    }
 
    /*
-    * Display the value of the setting beside its slider.
+    * Return false if unsuccessful.
     */
-   void displayValue(HWND window, int id)
+   bool saveValue(int id, double value)
    {
       char text[32];
+      writeNumber(value, text);
 
-      if (isMass(id))
-      {
-         const double minMass = valueOfPosition(MIN_MASS, getPosition(window, MIN_MASS)),
-                      maxMass = valueOfPosition(MAX_MASS, getPosition(window, MAX_MASS));
+      textMap values = readFile();
+      values[settingInfos[id].name] = text;
 
-         if (minMass == maxMass) snprintf(text, sizeof(text), "%.1f kg", minMass);
-         else snprintf(text, sizeof(text), "%.1f to %.1f kg", minMass, maxMass);
-
-         SetWindowTextA(getControl(window, FIRST_VALUE + MIN_MASS), text);
-         return;
-      }
-
-      const double value = valueOfPosition(id, getPosition(window, id));
-
-      snprintf(text, sizeof(text), infos[id].format, value);
-      SetWindowTextA(getControl(window, FIRST_VALUE + id), text);
+      return writeFile(values);
    }
 
    /*
-    * Prevent settings from being changed if they have no effect.  WRAP_GRAVITY has an effect only if
-    * WRAP_EDGES is selected, and INITIAL_ROTATION and GAS_DRAG only if it is not.  GAS_DRAG also
-    * needs a central body, and GAS_HALF_LIFE needs gas drag.  If RANDOMIZE is selected, only the
-    * settings that chooseRandomSettings() does not change have an effect.
+    * Return false if unsuccessful.  (It is not a failure if there was no saved value.)
     */
-   void enableControls(HWND window)
+   bool deleteValue(int id)
    {
-      const bool randomize = (getPosition(window, RANDOMIZE ) == 1),
-                 wrapEdges = (getPosition(window, WRAP_EDGES) == 1),
-                 gasOrbits = (!wrapEdges && getPosition(window, CENTRAL_MASS) > 0),
-                 gasDrags  = (gasOrbits && getPosition(window, GAS_DRAG) > 0);
+      textMap values = readFile();
 
-      for (int id = 0; id < N_SETTINGS; ++id)
-      {
-         bool enabled = !randomize;
-
-         switch (id)
-         {
-          case SPEED_PERCENT   :
-          case REFRESH_PERIOD  :
-          case SHOW_MASSES     :
-          case RANDOMIZE       : enabled = true;                    break;
-          case WRAP_GRAVITY    : enabled = enabled &&  wrapEdges;   break;
-          case INITIAL_ROTATION: enabled = enabled && !wrapEdges;   break;
-          case GAS_DRAG        : enabled = enabled &&  gasOrbits;   break;
-          case GAS_HALF_LIFE   : enabled = enabled &&  gasDrags;    break;
-         }
-
-         // Some settings have no control or value of their own, in which case nothing happens.
-         EnableWindow(getControl(window, FIRST_CONTROL + id), enabled);
-         EnableWindow(getControl(window, FIRST_VALUE   + id), enabled);
-      }
+      return values.erase(settingInfos[id].name) == 0 || writeFile(values);
    }
 
-   /*
-    * Called by Windows whenever something happens that concerns the settings window.
-    */
-   INT_PTR CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
-   {
-      switch (message)
-      {
-       case WM_INITDIALOG:
-         createPages(window);
-
-         for (int id = 0; id < N_SETTINGS; ++id)
-         {
-            if (id == MIN_MASS)
-            {
-               setRangeSliderLimits
-               (
-                  getControl(window, FIRST_CONTROL + id), minPosition(id), maxPosition(id)
-               );
-            }
-            else if (infos[id].format != NULL && id != MAX_MASS)
-            {
-               const HWND slider = getControl(window, FIRST_CONTROL + id);
-               SendMessage(slider, TBM_SETRANGEMIN, FALSE, minPosition(id));
-               SendMessage(slider, TBM_SETRANGEMAX, FALSE, maxPosition(id));
-            }
-
-            setPosition(window, id, loadPosition(id));
-         }
-         enableControls(window);
-
-         // Begin with the first setting selected.  (Returning TRUE would select something else.)
-         SetFocus(getControl(window, FIRST_CONTROL));
-         return FALSE;
-
-
-       case WM_NOTIFY:
-         if (((NMHDR *)lParam)->code != TCN_SELCHANGE) break;
-         showSelectedPage(window);
-         return TRUE;
-
-
-       case WM_HSCROLL:
-         displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL);
-         enableControls(window);
-         return TRUE;
-
-
-       case WM_COMMAND:
-         switch (LOWORD(wParam))
-         {
-          case DEFAULTS_BUTTON:
-            for (int id = 0; id < N_SETTINGS; ++id) setPosition(window, id, defaultPosition(id));
-            enableControls(window);
-            return TRUE;
-
-          case FIRST_CONTROL + WRAP_EDGES:
-          case FIRST_CONTROL + RANDOMIZE:
-            enableControls(window);
-            return TRUE;
-
-          case IDOK:
-          {
-            bool saved = true;
-
-            for (int id = 0; id < N_SETTINGS; ++id)
-            {
-               if (!savePosition(id, getPosition(window, id))) saved = false;
-            }
-
-            if (!saved)
-            {
-               MessageBoxA
-               (
-                  window, "Could not save the settings.", "Big Bang Simulator",
-                  MB_OK | MB_ICONERROR
-               );
-               return TRUE;
-            }
-
-            EndDialog(window, IDOK);
-            return TRUE;
-          }
-
-          case IDCANCEL:
-            EndDialog(window, IDCANCEL);
-            return TRUE;
-         }
-         break;
-      }
-
-      return FALSE;
-   }
-
-   /*
-    * Called by Windows whenever something happens that concerns one of the pages.  Anything done to
-    * a control is dealt with by the settings window.
-    */
-   INT_PTR CALLBACK handlePageMessage(HWND page, UINT message, WPARAM wParam, LPARAM lParam)
-   {
-      switch (message)
-      {
-       case WM_HSCROLL:
-       case WM_COMMAND:
-         SendMessage(GetParent(page), message, wParam, lParam);
-         return TRUE;
-      }
-
-      return FALSE;
-   }
+#endif
 }
 
 /*******************************************END*OF*FILE********************************************/

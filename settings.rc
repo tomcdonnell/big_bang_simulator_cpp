@@ -34,7 +34,7 @@ BEGIN
    CONTROL "", TAB_CONTROL, WC_TABCONTROL, WS_TABSTOP | WS_CLIPSIBLINGS, 7, 6, 466, 226
 END
 
-// One page for each tab.  "settings.cpp" displays the page that is selected.
+// One page for each tab.  "settings_window.cpp" displays the page that is selected.
 PARTICLES_PAGE DIALOGEX 0, 0, 462, 206
 STYLE PAGE_STYLE
 FONT 8, "MS Shell Dlg"

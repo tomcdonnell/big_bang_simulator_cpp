@@ -1,3 +1,6 @@
 *.exe
 *.scr
 settings_rc.o
+*.deb
+big_bang_simulator
+package/

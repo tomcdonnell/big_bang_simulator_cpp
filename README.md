@@ -3,7 +3,7 @@ big_bang_simulator_cpp
 
 Original version of billiard-ball physics model of the universe.  Many particles attract each other gravitationally.  Particles remain distinct but tend to clump together to form planets due to gravity.  Note that bugs exist in collision model.
 
-Note also that this is C++ code designed to be run in Windows back in ~2005.
+Note also that this is C++ code designed to be run in Windows back in ~2005.  It now also runs in Ubuntu.
 
 Building and running under Windows
 ----------------------------------
@@ -14,8 +14,8 @@ Requires g++, which is supplied with [Strawberry Perl](https://strawberryperl.co
     gmake
     .\big_bang_simulator.exe
 
-Using as a screensaver
-----------------------
+Using as a screensaver in Windows
+---------------------------------
 
 `gmake` also builds `big_bang_simulator.scr`, which is the same program with the filename extension that Windows uses for screensavers.  Right-click it in File Explorer and choose *Test* to try it, or *Install* to select it in the Windows screensaver settings.
 
@@ -23,14 +23,35 @@ It fills every monitor, each with a different universe, and ends when a key is p
 
 Windows runs the screensaver from wherever the file was when it was installed, so do not move or delete the file afterwards.
 
+Building and running under Ubuntu
+---------------------------------
+
+    git submodule update --init
+    sudo apt install g++ make pkg-config libgtk-3-dev libxrandr-dev libgl-dev libfreetype-dev libfontconfig-dev
+    make deb
+    sudo apt install ./big-bang-simulator_1.0_amd64.deb
+
+Big Bang Simulator is then among the other applications.  Right-click its icon for *Fill the Screen* and *Settings*.  The package can be copied to other computers that have the same version of Ubuntu or a later one (24.04 or later).
+
+To run it without installing it, use `make` and then `./big_bang_simulator`.  The option `--help` lists the other options.
+
+Using as a screensaver in Ubuntu
+--------------------------------
+
+Ubuntu's desktop no longer has screensavers, so the program can wait in the background and start itself when the computer is not being used.  To turn this on, open *Settings* as above, and use the *Screensaver* tab.  (This is the only tab that the Windows version does not have.)
+
+It must start before Ubuntu turns the screen off, which by default is after 5 minutes (see *Power* in Ubuntu's own settings).  It does not lock the screen or prevent Ubuntu from doing so, and it ends when the screen is locked.  It does not start while another program, such as a video player, is keeping the screen on.
+
+This relies on the GNOME desktop, which is the standard one in Ubuntu.  In other desktops the program still runs, but cannot start itself.
+
 Settings
 --------
 
-The settings can be changed by clicking *Settings* in the Windows screensaver settings, by right-clicking `big_bang_simulator.scr` and choosing *Configure*, or by running:
+In Windows, the settings can be changed by clicking *Settings* in the Windows screensaver settings, by right-clicking `big_bang_simulator.scr` and choosing *Configure*, or by running:
 
     .\big_bang_simulator.exe /c
 
-The settings apply to both the screensaver and the ordinary program, from the next time each is started.
+The settings apply to both the screensaver and the ordinary program, from the next time each is started.  Ubuntu saves them in `~/.config/big-bang-simulator.conf`.
 
 They are grouped under four tabs:
 
