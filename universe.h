@@ -11,6 +11,8 @@
 
 // Includes ////////////////////////////////////////////////////////////////////////////////////////
 
+#include "gravity_grid.h"
+
 #include "lib_tom_cpp/vector.h"
 
 #include <algorithm>
@@ -287,6 +289,8 @@ namespace bigBang
       int  nSubStepsNeeded(double timeStep);
       void findGravity(int i, gravityData &) const;
       void findForces(void);
+      void findPairForces(void);
+      void findGalaxyForces(void);
       rec2vector sumGravity(int i, const gravityData &) const;
       rec2vector sumGravityOfCopies(int i, gravityData &) const;
       void moveParticles(const double &timeStep);
@@ -372,6 +376,8 @@ namespace bigBang
       void   drawFlash(const flash &);
       void   drawParticle(const particle &, double metresPerPixel);
       void   drawMass(const particle &, double metresPerPixel);
+      void   drawGalaxy(double metresPerPixel);
+      void   drawPoints(double diameter, double light);
       void   drawNumber(const char *text, const particle &, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
@@ -457,7 +463,7 @@ namespace bigBang
       double                  maxAcceleration; //   greatest acceleration (m/s^2) due to these forces,
                                                //   when last calculated.
 
-      // Copies of data from the OLD array, for use by findForces().
+      // Copies of data from the OLD array, for use by findPairForces().
       std::vector<double> positionsX, positionsY, masses, radii;
 
       double previousTimeStep; // Duration of the last (smaller) step simulated, or 0.0 if none.
@@ -488,6 +494,8 @@ namespace bigBang
              unseenBulgeMass,    // (kg) Mass of the part of the bulge that has no particles.
              minGravityDistance; // (m) Gravity between particles closer than this is as if they were
                                  //   this far apart, since each is a group of stars, not a point.
+
+      gravityGrid grid; // Used by findGalaxyForces().
 
       unsigned int nBulgeParticles; // These follow the central black hole in the arrays.
    };

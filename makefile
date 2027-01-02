@@ -6,8 +6,9 @@
 # The option -mtune=corei7 favours processors made since 2008, but the program still runs on others.
 CXXFLAGS = -Wall -O2 -fopenmp -fno-math-errno -mtune=corei7
 
-SOURCES = scenarios.cpp settings.cpp universe.cpp view.cpp
-HEADERS = scenarios.h settings.h universe.h view.h lib_tom_cpp/vector.h lib_tom_cpp/misc.h
+SOURCES = gravity_grid.cpp scenarios.cpp settings.cpp universe.cpp view.cpp
+HEADERS = gravity_grid.h scenarios.h settings.h universe.h view.h lib_tom_cpp/vector.h \
+          lib_tom_cpp/misc.h
 
 ifeq ($(OS),Windows_NT)
 

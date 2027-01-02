@@ -87,19 +87,21 @@ namespace bigBang
                    maxMass     = (galaxy)? 1.0: s[MAX_MASS],
                    centralMass = (galaxy)? universe::galaxyCentralMass(): s[CENTRAL_MASS];
 
+      const int nParticles = (int)((galaxy)? 1000.0 * s[GALAXY_STARS] + 0.5: s[N_PARTICLES]);
+
       // Make the total gravity independent of the total mass (on average, since masses are random).
       const double averageMass = universe::averageMass(minMass, maxMass),
                    totalMass   =
                       (centralMass > 0.0)?
-                      averageMass * (s[N_PARTICLES] - 1.0) * (1.0 + centralMass):
-                      averageMass *  s[N_PARTICLES];
+                      averageMass * (nParticles - 1.0) * (1.0 + centralMass):
+                      averageMass *  nParticles;
 
       delete U;
 
       U = new universe
       (
          s[GRAVITY] * 100.0 / totalMass,
-         (int)s[N_PARTICLES],
+         nParticles,
          s[UNIT_RADIUS],
          s[REBOUND_COEFF],
          s[WRAP_EDGES]   != 0.0,

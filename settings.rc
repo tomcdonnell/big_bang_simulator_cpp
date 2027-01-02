@@ -21,7 +21,7 @@ STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSM
 CAPTION "Big Bang Simulator Settings"
 FONT 8, "MS Shell Dlg"
 BEGIN
-   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 20, 10, 237, 460, 10
+   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 21, 10, 237, 460, 10
    LTEXT   "Each restart chooses a scenario from the Scenarios tab at random, and varies its "
            "values.\nYour own settings on the other tabs are kept but not used, except those on "
            "the Display tab, which always apply.",
@@ -178,21 +178,28 @@ BEGIN
    AUTOCHECKBOX "Ga&laxy", FIRST_CONTROL + 18, 8, 8, 446, 10
    LTEXT   "Each particle stands for many stars, so particles do not collide.  They begin as a "
            "rotating disc, held together by dark matter.  Gravity makes spiral arms form, dissolve "
-           "and form again.  Best with 1500 or more particles.",
+           "and form again.",
            -1, 20, 20, 434, 17
 
-   LTEXT   "Type, from the Hubble sequence:", -1, 20, 50, 434, 9
+   LTEXT   "Number of &stars"           , -1, 20, 45, 80, 10
+   CONTROL "", FIRST_CONTROL + 20, TRACKBAR_CLASS, SLIDER_STYLE, 102, 43, 288, 14
+   RTEXT   "", FIRST_VALUE + 20, 392, 45, 62, 10
+   LTEXT   "Takes the place of 'Number of particles'.  The more there are, the clearer the arms.  "
+           "High values are too slow for some computers.",
+           -1, 107, 58, 347, 17
+
+   LTEXT   "Type, from the Hubble sequence:", -1, 20, 84, 434, 9
 
    // These must be consecutive, as for the scenarios.
-   AUTORADIOBUTTON "S0 (lenticular)", FIRST_GALAXY_TYPE + 0, 20, 64, 434, 10, WS_GROUP | WS_TABSTOP
-   AUTORADIOBUTTON "Sa", FIRST_GALAXY_TYPE + 1, 20, 91, 434, 10
-   AUTORADIOBUTTON "Sb", FIRST_GALAXY_TYPE + 2, 20, 118, 434, 10
-   AUTORADIOBUTTON "Sc", FIRST_GALAXY_TYPE + 3, 20, 145, 434, 10
+   AUTORADIOBUTTON "S0 (lenticular)", FIRST_GALAXY_TYPE + 0, 20, 97, 434, 10, WS_GROUP | WS_TABSTOP
+   AUTORADIOBUTTON "Sa", FIRST_GALAXY_TYPE + 1, 20, 123, 434, 10
+   AUTORADIOBUTTON "Sb", FIRST_GALAXY_TYPE + 2, 20, 149, 434, 10
+   AUTORADIOBUTTON "Sc", FIRST_GALAXY_TYPE + 3, 20, 175, 434, 10
 
-   LTEXT   "A large bulge of old stars, and no gas, so no spiral arms form.", -1, 32, 75, 422, 9
-   LTEXT   "A heavy bulge, and tight spiral arms.", -1, 32, 102, 422, 9
-   LTEXT   "A lighter bulge, and looser arms.", -1, 32, 129, 422, 9
-   LTEXT   "No bulge, and the loosest arms.", -1, 32, 156, 422, 9
+   LTEXT   "A large bulge of old stars, and no gas, so no spiral arms form.", -1, 32, 108, 422, 9
+   LTEXT   "A heavy bulge, and tight spiral arms.", -1, 32, 134, 422, 9
+   LTEXT   "A lighter bulge, and looser arms.", -1, 32, 160, 422, 9
+   LTEXT   "No bulge, and the loosest arms.", -1, 32, 186, 422, 9
 END
 
 DISPLAY_PAGE DIALOGEX 0, 0, 462, 206
