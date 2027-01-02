@@ -47,11 +47,6 @@ namespace
    // Part of the radius of a particle that may be outside another when they overlap 'entirely'.
    const double maxProtrusion = 0.5;
 
-   // This is much slower than real light, so that black holes are large enough to see.  If the
-   // gravitational constant in the settings window is 10, it makes them about ten times as dense as
-   // other particles.
-   const double lightSpeed = 14.0; // (m/s)
-
    // The gas around a black hole glows only when matter is being absorbed.  Its brightness depends
    // on the logarithm of the fraction of the total mass of the universe that was recently absorbed.
    const double
@@ -91,7 +86,10 @@ namespace
                                    // the outermost.  If this is too low, most falls back.
    blastVariation      = 0.1,       // Greatest random change in either of the above.
    neutronStarDensity  = 20.0,      // Density of a neutron star / that of other particles.
-   newBlackHoleDensity = 30.0,      // As above, for a black hole formed by a star of blackHoleMass.
+   blackHoleDensity    = 30.0,      // As above, for a black hole.  This should be greater than
+                                    // that of a neutron star.  (The radius of a real black hole is
+                                    // proportional to its mass, but then a heavy one would fill the
+                                    // window.)
    flashHalfLife       = 25.0;      // (calls to simulate()) Time in which the flash fades by half.
 
    const double
@@ -111,11 +109,17 @@ namespace
    // repeatedly collide and break up, such as asteroids (Dohnanyi 1969).  It must not be 1.0 or 2.0.
    const double massExponent = 11.0 / 6.0;
 
-   const int maxPlacementAttempts = 500; // For each particle, when creating a universe.
+   // These are used when creating a universe.
+   const int maxPlacementAttempts = 500, // For each particle.
+             nPlacementColumns    = 128; // See universe::init().
 
-   // Dimensions of each digit drawn by the display lists (see createDigits() in "main.cpp").
+   // Dimensions of the characters drawn by the display lists (see createCharacters() in
+   // "main.cpp").  The widths include the space between characters.
    const double
-   digitWidth  = 0.498, // Including the space between digits.
+   digitWidth  = 0.498, // Also that of 'k'.
+   pointWidth  = 0.249,
+   megaWidth   = 0.746, // Of 'M'.
+   gigaWidth   = 0.697, // Of 'G'.
    digitHeight = 0.643;
 
    const double
@@ -125,9 +129,92 @@ namespace
                            // 1.0 since the width includes space, and the corners may protrude.)
 
    const int
-   maxThreads             =   4, // Using more than this gives no further improvement in speed.
    minParticlesForThreads = 200, // With fewer than this, starting the threads is not worthwhile.
-   minContactsForThreads  = 400; // As above.
+   minContactsForThreads  = 400, // As above.
+   particlesPerThread     =  50, // With fewer than this, more threads give no improvement in speed.
+   particlesPerBatch      =  16; // Number given to a thread at a time.
+
+   /*
+    * Return the number of processor cores.  Many cores can run two threads at once, and Windows
+    * usually counts such a core as two processors, but the two share the parts that do arithmetic.
+    */
+   int countCores(void)
+   {
+      const int nProcessors = omp_get_num_procs();
+      DWORD     size        = 0;
+
+      GetLogicalProcessorInformation(NULL, &size); // Finds only the size needed.
+
+      std::vector<SYSTEM_LOGICAL_PROCESSOR_INFORMATION>
+         infos(size / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
+
+      if (infos.empty() || !GetLogicalProcessorInformation(&infos[0], &size)) return nProcessors;
+
+      int nCores = 0;
+
+      for (unsigned int i = 0; i < infos.size(); ++i)
+      {
+         if (infos[i].Relationship == RelationProcessorCore) ++nCores;
+      }
+
+      // The program might not be allowed to use all the processors.
+      return std::max(1, std::min(nCores, nProcessors));
+   }
+
+   /*
+    * Return the number of threads that should share the calculations for the given number of
+    * particles.  Changing the number often would be slow, since threads would have to be created.
+    */
+   int chooseNumberOfThreads(int nParticles)
+   {
+      static const int nCores = countCores();
+
+      if (nParticles < minParticlesForThreads) return 1;
+
+      return std::min(nCores, nParticles / particlesPerThread);
+   }
+
+   /*
+    * Write a mass (kg) as text, with a suffix for thousands (k), millions (M) or billions (G).
+    * There is a decimal point only if there would otherwise be just one digit (eg. 950, 1.5k, 89k).
+    */
+   void writeMass(double mass, char text[16])
+   {
+      const char *const suffixes = "kMG";
+
+      if (mass < 999.5)
+      {
+         sprintf(text, "%.0f", mass);
+         return;
+      }
+
+      int i = 0;
+
+      for (mass /= 1000.0; mass >= 999.5 && suffixes[i + 1] != '\0'; mass /= 1000.0) ++i;
+
+      sprintf(text, (mass < 9.95)? "%.1f%c": "%.0f%c", mass, suffixes[i]);
+   }
+
+   /*
+    * Return the width of text written by writeMass(), as a multiple of the font size.
+    */
+   double widthOfText(const char *text)
+   {
+      double width = 0.0;
+
+      for (; *text != '\0'; ++text)
+      {
+         switch (*text)
+         {
+          case '.': width += pointWidth; break;
+          case 'M': width += megaWidth;  break;
+          case 'G': width += gigaWidth;  break;
+          default : width += digitWidth; break;
+         }
+      }
+
+      return width;
+   }
 
    /*
     * Return a random mass between minMass and maxMass, distributed as described at massExponent.
@@ -388,10 +475,13 @@ namespace bigBang
     * Start a new universe.
     * All particles start inside the window.  They are free to leave it (and to return), unless
     * wrapEdges is true.  If there is a central body, it is particle 0.
+    *
+    * Particles for which there is no room are left out.  If they were allowed to overlap, they
+    * might never separate, and attempting to separate them in every step would take extremely long.
     */
    void universe::init(void)
    {
-      unsigned int i, j;
+      unsigned int i;
       bool placed;
 
       nSteps        = 0;
@@ -405,7 +495,6 @@ namespace bigBang
       absorptionsDue   = 0.0;
 
       pVectorOld.resize(nParticles);
-      pVectorNew.resize(nParticles);
 
       setRandomMasses();
 
@@ -413,64 +502,81 @@ namespace bigBang
 
       for (i = (centralMass > 0.0)? 1: 0; i < nParticles; ++i) othersMass += pVectorOld[i].mass;
 
-      for (i = 0; i < pVectorOld.size(); ++i)
+      // The particles that have been placed, in columns from left to right so that each new
+      // particle need be compared only with those near it.
+      std::vector<std::vector<outline> > columns(nPlacementColumns);
+
+      unsigned int nPlaced     = 0;
+      double       plannedMass = 0.0,
+                   totalMass   = 0.0,
+                   maxRadius   = 0.0;
+
+      for (i = 0; i < nParticles; ++i)
       {
          const bool isCentral = (i == 0 && centralMass > 0.0);
 
-         if (isCentral)
-         {
-            pVectorOld[i] = newCentralBody(centralMass * othersMass);
-            continue;
-         }
+         if (isCentral) pVectorOld[i] = newCentralBody(centralMass * othersMass);
 
-         placed = false;
+         particle p = pVectorOld[i];
+         outline  o = {p.pos, p.radius, -1};
 
-         // If there is little room left, allow overlaps.  They soon disappear.
+         plannedMass += p.mass;
+         placed       = isCentral;
+
          for (int attempt = 0; attempt < maxPlacementAttempts && !placed; ++attempt)
          {
             // Initialise particle positions to random within the window (the origin is its centre).
-            pVectorOld[i].pos.x = random(-1.0, 1.0) * (halfWorldDim.x - pVectorOld[i].radius);
-            pVectorOld[i].pos.y = random(-1.0, 1.0) * (halfWorldDim.y - pVectorOld[i].radius);
+            o.pos.x = random(-1.0, 1.0) * (halfWorldDim.x - p.radius);
+            o.pos.y = random(-1.0, 1.0) * (halfWorldDim.y - p.radius);
 
-            placed = true;
-
-            // Detect collisions in initial placement.
-            for (j = 0; j < i && placed; ++j)
-            {
-               if (detectParticleOverlap(pVectorOld[i], pVectorOld[j]))
-               {
-                  placed = false;
-               }
-            }
+            placed = isFree(o, columns, maxRadius);
          }
 
-         // Initialise particle velocities to random within range [maxInitialV, -maxInitialV].
-         pVectorOld[i].vel.x = random(-maxInitialV, maxInitialV);
-         pVectorOld[i].vel.y = random(-maxInitialV, maxInitialV);
+         if (!placed) continue;
 
-         particle &p = pVectorOld[i];
-         p.colourPosition = random(0.0, 1.0);
+         if (!isCentral)
+         {
+            p.pos = o.pos;
 
-         setColour
-         (
-            p, (stellarEvolution)? evolvedColour(p, p.mass): colourOfPlanet(p.colourPosition)
-         );
+            // Initialise particle velocities to random within range [maxInitialV, -maxInitialV].
+            p.vel.x = random(-maxInitialV, maxInitialV);
+            p.vel.y = random(-maxInitialV, maxInitialV);
+
+            p.colourPosition = random(0.0, 1.0);
+
+            setColour
+            (
+               p, (stellarEvolution)? evolvedColour(p, p.mass): colourOfPlanet(p.colourPosition)
+            );
+         }
+
+         pVectorOld[nPlaced++] = p;
+         columns[columnOfX(o.pos.x)].push_back(o);
+         totalMass += p.mass;
+         maxRadius  = std::max(maxRadius, p.radius);
+      }
+
+      if (nPlaced < nParticles)
+      {
+         pVectorOld.resize(nPlaced);
+
+         // Increase G so that the total gravity is as intended.
+         G *= plannedMass / totalMass;
+
+         if (wrapEdges && wrapGravity) findCopiesForces(); // They depend on G.
       }
 
       // Make the centre of mass stationary and at the centre of the window.  Otherwise the
       // particles would gradually drift out of view together, as there are no walls to stop them.
       rec2vector meanPos(0.0, 0.0), meanVel(0.0, 0.0);
-      double     totalMass = 0.0;
 
-      for (i = 0; i < nParticles; ++i) totalMass += pVectorOld[i].mass;
-
-      for (i = 0; i < nParticles; ++i)
+      for (i = 0; i < pVectorOld.size(); ++i)
       {
          meanPos += pVectorOld[i].mass * pVectorOld[i].pos / totalMass;
          meanVel += pVectorOld[i].mass * pVectorOld[i].vel / totalMass;
       }
 
-      for (i = 0; i < nParticles; ++i)
+      for (i = 0; i < pVectorOld.size(); ++i)
       {
          pVectorOld[i].vel -= meanVel;
 
@@ -497,6 +603,49 @@ namespace bigBang
       contacts.clear();
       findClosePairs(pVectorOld);
       findForces();
+   }
+
+   /*
+    * Return the index of the column (see init()) that contains an x coordinate inside the window.
+    */
+   int universe::columnOfX(double x) const
+   {
+      const int column = (int)floor((x / halfWorldDim.x + 1.0) / 2.0 * nPlacementColumns);
+
+      return std::max(0, std::min(column, nPlacementColumns - 1));
+   }
+
+   /*
+    * Return true if a particle with outline o would not overlap any of those in the columns, none
+    * of which has a radius of more than maxRadius.
+    */
+   bool universe::isFree
+   (
+      const outline                            &o,
+      const std::vector<std::vector<outline> > &columns,
+      double                                    maxRadius
+   )
+   const
+   {
+      // Find how many columns to the left and right an overlapping particle could be.
+      const double columnWidth = 2.0 * halfWorldDim.x / nPlacementColumns;
+      const int    column      = columnOfX(o.pos.x),
+                   reach       = (int)((o.radius + maxRadius) / columnWidth) + 1,
+                   nToCheck    = std::min(2 * reach + 1, nPlacementColumns);
+
+      for (int k = 0; k < nToCheck; ++k)
+      {
+         // The columns at opposite edges are neighbours, in case wrapEdges is true.
+         const int index = (column + nPlacementColumns - nToCheck / 2 + k) % nPlacementColumns;
+         const std::vector<outline> &others = columns[index];
+
+         for (unsigned int j = 0; j < others.size(); ++j)
+         {
+            if (outlinesOverlap(o, others[j])) return false;
+         }
+      }
+
+      return true;
    }
 
    /*
@@ -553,7 +702,6 @@ namespace bigBang
       p.isNeutronStar = false;
       p.isBlackHole   = false;
       p.age           = 0.0;
-      p.radiusPerKg   = 0.0;
       p.absorbedMass  = 0.0;
 
       return p;
@@ -574,9 +722,7 @@ namespace bigBang
 
       if (mass >= blackHoleMass)
       {
-         // At the event horizon (the Schwarzschild radius, 2GM/c^2) the escape velocity is equal to
-         // the speed of light.
-         becomeBlackHole(p, 2.0 * G / (lightSpeed * lightSpeed));
+         becomeBlackHole(p);
          p.absorbedMass = 0.0;
 
          return p;
@@ -755,13 +901,13 @@ namespace bigBang
     */
    void universe::drawMass(const particle &p, double metresPerPixel)
    {
-      const int n       = (int)floor(p.mass + 0.5),
-                nDigits = 1 + (int)floor(log10((double)std::max(1, n)));
+      char text[16];
+      writeMass(p.mass, text);
 
       // Just large enough to be read comfortably, whatever the size of the particle.
       const double size = numberSize * metresPerPixel;
 
-      const double width = nDigits * digitWidth * size;
+      const double width = widthOfText(text) * size;
 
       // In a very small window (eg. the Windows screensaver preview) it would hide too much.
       if (width > 0.2 * halfWorldDim.x) return;
@@ -778,7 +924,7 @@ namespace bigBang
             copy.pos.x += x * 2.0 * halfWorldDim.x;
             copy.pos.y += y * 2.0 * halfWorldDim.y;
 
-            drawNumber(n, copy, size, metresPerPixel);
+            drawNumber(text, copy, size, metresPerPixel);
          }
       }
    }
@@ -789,13 +935,13 @@ namespace bigBang
     * dark for black to be seen against it (eg. blue), the outline is paler.
     * On a black hole the number is instead in the pale colour, with a black outline.
     */
-   void universe::drawNumber(int n, const particle &p, double size, double metresPerPixel)
+   void universe::drawNumber
+   (
+      const char *text, const particle &p, double size, double metresPerPixel
+   )
    {
-      char text[16];
-      sprintf(text, "%d", n);
-
       const int    length  = strlen(text);
-      const double left    = p.pos.x - 0.5 * size * digitWidth * length,
+      const double left    = p.pos.x - 0.5 * size * widthOfText(text),
                    bottom  = p.pos.y - 0.5 * size * digitHeight,
                    outline = metresPerPixel;
 
@@ -804,7 +950,7 @@ namespace bigBang
                    luminance    = 0.30 * p.red + 0.59 * p.green + 0.11 * p.blue,
                    white        = std::max(0.0, (minLuminance - luminance) / (1.0 - luminance));
 
-      glListBase(firstDigitList - '0');
+      glListBase(firstCharList - firstChar);
 
       // Draw the outline by moving the number slightly in each of eight directions.
       for (int i = 0; i <= 8; ++i)
@@ -1229,7 +1375,7 @@ namespace bigBang
       // which must change only the forces on its own particles.  Therefore the force between each
       // pair is calculated twice, once for each particle.  The result does not depend on nThreads.
       const int n        = pVectorOld.size(),
-                nThreads = (n < minParticlesForThreads)? 1: std::min(maxThreads, omp_get_num_procs());
+                nThreads = chooseNumberOfThreads(n);
 
       // The processor can do each calculation for two particles at once if the data is in separate
       // arrays.  This is also faster because the rest of each particle need not be read.
@@ -1250,7 +1396,8 @@ namespace bigBang
       {
          gravityData data(n);
 
-         #pragma omp for schedule(static)
+         // Small batches are used because some processors have both fast and slow cores.
+         #pragma omp for schedule(dynamic, particlesPerBatch)
          for (int i = 0; i < n; ++i)
          {
             findGravity(i, data);
@@ -1567,7 +1714,7 @@ namespace bigBang
     */
    void universe::updateRadius(particle &p) const
    {
-      if      (p.isBlackHole  ) p.radius = p.radiusPerKg * p.mass;
+      if      (p.isBlackHole  ) p.radius = radiusOfMass(p.mass / blackHoleDensity);
       else if (p.isNeutronStar) p.radius = radiusOfMass(p.mass / neutronStarDensity);
       else                      p.radius = radiusOfMass(p.mass);
    }
@@ -1575,12 +1722,11 @@ namespace bigBang
    /*
     * Turn a particle into a black hole with the same mass, position and velocity.
     */
-   void universe::becomeBlackHole(particle &p, double radiusPerKg) const
+   void universe::becomeBlackHole(particle &p) const
    {
       p.isBlackHole   = true;
       p.isStar        = false;
       p.isNeutronStar = false;
-      p.radiusPerKg   = radiusPerKg;
       p.absorbedMass  = p.mass;
 
       updateRadius(p);
@@ -1841,9 +1987,7 @@ namespace bigBang
    {
       if (isHole)
       {
-         const double mass = blackHoleMass * remnantFraction;
-
-         becomeBlackHole(p, radiusOfMass(mass / newBlackHoleDensity) / mass);
+         becomeBlackHole(p);
          return;
       }
 
@@ -2262,7 +2406,7 @@ namespace bigBang
                 maxPasses = 200,
                 nContacts = contacts.size(),
                 nThreads  = (nContacts < minContactsForThreads || nClumps < 2)? 1:
-                            std::min(maxThreads, omp_get_num_procs());
+                            chooseNumberOfThreads(pVectorNew.size());
 
       // First make the passes that each clump needs by itself.
       #pragma omp parallel for schedule(dynamic) num_threads(nThreads)

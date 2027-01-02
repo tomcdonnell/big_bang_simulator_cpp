@@ -42,8 +42,9 @@ BEGIN
    LTEXT   "&Number of particles"       , -1, 8, 8, 92, 10
    CONTROL "", FIRST_CONTROL + 0, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 288, 14
    RTEXT   "", FIRST_VALUE + 0, 392, 8, 62, 10
-   LTEXT   "The time needed for the calculations grows with roughly the square of this number.",
-           -1, 107, 21, 347, 9
+   LTEXT   "The time needed for the calculations grows with roughly the square of this number.  "
+           "High values are too slow for most computers.",
+           -1, 107, 21, 347, 17
 
    LTEXT   "Pa&rticle mass"             , -1, 8, 41, 92, 10
    CONTROL "", FIRST_CONTROL + 1, RANGE_SLIDER_CLASS, WS_TABSTOP, 102, 39, 288, 14
@@ -56,7 +57,7 @@ BEGIN
    CONTROL "", FIRST_CONTROL + 3, TRACKBAR_CLASS, SLIDER_STYLE, 102, 76, 288, 14
    RTEXT   "", FIRST_VALUE + 3, 392, 78, 62, 10
    LTEXT   "Radius is proportional to the cube root of mass, so that all particles have the same "
-           "density.  Large values are best with few particles.",
+           "density.  Any particles for which there is no room are left out.",
            -1, 107, 91, 347, 17
 
    LTEXT   "Max initial &velocity"      , -1, 8, 119, 92, 10

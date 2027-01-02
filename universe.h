@@ -44,9 +44,8 @@ namespace bigBang
 
       double     age;              // Of a star, as a fraction of its lifetime.  Range [0.0, 1.0].
 
-      // These are used only if isBlackHole is true.
-      double     radiusPerKg,      // (m/kg) The radius of an event horizon is proportional to mass.
-                 absorbedMass;     // (kg) Mass recently absorbed, which makes the gas around glow.
+      // This is used only if isBlackHole is true.
+      double     absorbedMass;     // (kg) Mass recently absorbed, which makes the gas around glow.
                                    //   Decreases with time (see glowHalfLife in "universe.cpp").
    };
 
@@ -249,9 +248,9 @@ namespace bigBang
       double     getGasDrag(void)        const {return gasDrag       ;}
       double     getGasHalfLife(void)    const {return gasHalfLife   ;}
 
-      // OpenGL display lists firstDigitList to firstDigitList + 9 must draw the digits 0 to 9 before
-      // draw() is called (see createDigits() in "main.cpp").
-      enum {firstDigitList = 1};
+      // OpenGL display lists, numbered consecutively from firstCharList, must draw the characters
+      // from firstChar to lastChar before draw() is called (see createCharacters() in "main.cpp").
+      enum {firstCharList = 1, firstChar = '.', lastChar = 'k'};
 
     private:
 
@@ -272,6 +271,12 @@ namespace bigBang
       void moveParticles(const double &timeStep);
       void applyGasDrag(double timeStep);
 
+      int  columnOfX(double x) const;
+      bool isFree
+      (
+         const outline &, const std::vector<std::vector<outline> > &columns, double maxRadius
+      )
+      const;
       void setRandomMasses(void);
       void addRotation(void);
       void addOrbitalMotion(void);
@@ -295,7 +300,7 @@ namespace bigBang
       bool   canOverlap(unsigned int i, unsigned int j);
       bool   overlappedEntirely(unsigned int i, unsigned int j);
       void   updateAfterAbsorption(const std::vector<bool> &absorbed);
-      void   becomeBlackHole(particle &, double radiusPerKg) const;
+      void   becomeBlackHole(particle &) const;
       void   becomeRemnant(particle &, bool isHole);
       void   updateRadius(particle &) const;
       void   absorbParticle(particle &, const particle &);
@@ -336,19 +341,20 @@ namespace bigBang
       void   drawFlash(const flash &);
       void   drawParticle(const particle &, double metresPerPixel);
       void   drawMass(const particle &, double metresPerPixel);
-      void   drawNumber(int n, const particle &, double size, double metresPerPixel);
+      void   drawNumber(const char *text, const particle &, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
       double brightness(void);
 
-      const unsigned int nParticles; // When the universe starts.  The number decreases if there is a
-                                     // central body, or if accretion is true.
+      const unsigned int nParticles; // When the universe starts, if there is room for them all.
+                                     // The number decreases if there is a central body, or if
+                                     // accretion is true.
+
+      double G; // (Nm^2 / kg^2) universal gravitational constant.
+                //   Chosen arbitrarily, but for consistent velocities, needs to be inv-proportional
+                //   to nParticles (fewer particles need stronger gravity).
 
       const double
-      G,                 // (Nm^2 / kg^2) universal gravitational constant.
-                         //   Chosen arbitrarily, but for consistent velocities,
-                         //   needs to be inv-proportional to nParticles
-                         //   (fewer particles need stronger gravity).
       unitRadius    ,    // (m)  Radius of a particle with a mass of 1 kg (see also worldArea in
                          //        "universe.cpp").  All particles have the same density,
                          //        except black holes.
