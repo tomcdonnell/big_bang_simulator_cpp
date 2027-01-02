@@ -129,7 +129,12 @@ namespace
          4, GALAXY, "Galaxy",
          "Each particle stands for many stars, so particles do not collide.  They begin as a "
          "rotating disc, held together by dark matter.  Gravity makes spiral arms form, dissolve "
-         "and form again.  Best with 1500 or more particles."
+         "and form again."
+      },
+      {
+         4, GALAXY_STARS, "Number of stars",
+         "Takes the place of 'Number of particles'.  The more there are, the clearer the arms.  "
+         "High values are too slow for some computers."
       },
       {
          5, SPEED_PERCENT, "Time scale",

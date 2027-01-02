@@ -39,6 +39,7 @@ namespace bigBang
       SHOW_MASSES      , // 0.0 = false, 1.0 = true.  See universe::showMasses.
       GALAXY           , // 0.0 = false, 1.0 = true.  See universe::galaxy.
       GALAXY_TYPE      , // 0 to 3.  See universe::galaxyType.
+      GALAXY_STARS     , // (thousands) Takes the place of N_PARTICLES if GALAXY is true.
       RANDOMIZE        , // 0.0 = false, 1.0 = true.  If true, see chooseRandomSettings().
       SCENARIO         , // The one last selected (see "scenarios.h").  Affects only what the
                          //   settings window displays.

@@ -48,8 +48,10 @@ namespace
              reboundCoeff;
       bool   accretion,
              wrapEdges,  // If true, gravity also acts from all periodic images.
-             galaxy;     // If true, only nParticles, gravity and galaxyType have an effect.
-      range  galaxyType; // Omitted if galaxy is false.  Rounded down.
+             galaxy;     // If true, only gravity and the following have an effect.  If false, they
+                         // are omitted.
+      range  galaxyType, // Rounded down.
+             nStars;     // (thousands) Takes the place of nParticles.
    };
 
    const scenario scenarios[] =
@@ -132,7 +134,7 @@ namespace
          "Each particle stands for many stars.  They begin as a smooth rotating disc, in a halo of "
          "dark matter.  Gravity makes spiral arms form, dissolve and form again.  See the Galaxy "
          "tab for other types.",
-         {1500, 2500, 2000}, // Number of particles   : many, as arms are hard to see with few.
+         {0, 0, 0},          // Number of particles   : not used, as galaxies need many more.
          {1, 1, 1},          // Max particle mass (kg): not used, as all are the same.
          {0, 0, 0},          // Max initial velocity  : not used.
          {0, 0, 0},          // Initial rotation      : not used, as galaxies have their own.
@@ -144,7 +146,8 @@ namespace
          false,              // Accretion             : not used, as for the above.
          false,              // Periodic boundaries   : not used.
          true,               // Galaxy                : yes.
-         {0, 3.999, 3}       // Galaxy type           : any of S0, Sa, Sb and Sc.
+         {0, 3.999, 3},      // Galaxy type           : any of S0, Sa, Sb and Sc.
+         {10, 25, 20}        // Number of stars       : (thousands) many, so that arms are clear.
       }
    };
 
@@ -305,6 +308,7 @@ namespace
       settings[WRAP_GRAVITY     ] = (s.wrapEdges)? 1.0: 0.0;
       settings[GALAXY           ] = (s.galaxy)? 1.0: 0.0;
       settings[GALAXY_TYPE      ] = (int)valueInRange(s.galaxyType);
+      settings[GALAXY_STARS     ] = valueInRange(s.nStars);
    }
 
    /*

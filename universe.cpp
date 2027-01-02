@@ -121,7 +121,15 @@ namespace
    bulgeScaleLength   = 0.10, // Radius that contains half of the particles of the bulge.
    bulgeHoleRadius    = 0.03, // As for discHoleRadius.
    bulgeRadius        = 0.40, // No particles of the bulge begin further than this from the centre.
-   bulgeCoreSize      = 0.08; // See universe::bulgeCoreRadius.
+   bulgeCoreSize      = 0.08, // See universe::bulgeCoreRadius.
+   gridSize           = 2.0;  // Distance from the centre to the edge of the grid that is used to
+                              // calculate gravity.  Very few stars go further than this.
+
+   // If a galaxy has more particles than this, they are drawn smaller, so that the total area that
+   // they cover is the same.
+   const double maxFullSizeStars = 2000.0;
+
+   const double maxPointSize = 8.0; // (pixels) Larger points might not be round, or not be allowed.
 
    // The masses are multiples of that of the disc.
    struct galaxyInfo
@@ -454,7 +462,7 @@ namespace
     */
    void drawStarGroup(const particle &p, double radius, double brightness)
    {
-      const int nSides = 12;
+      const int nSides = 24;
 
       glColor3f(brightness * p.red, brightness * p.green, brightness * p.blue);
       glBegin(GL_POLYGON);
@@ -704,7 +712,7 @@ namespace bigBang
       pVectorNew = pVectorOld;
 
       contacts.clear();
-      findClosePairs(pVectorOld);
+      if (!galaxy) findClosePairs(pVectorOld); // Stars do not collide.
       findForces();
    }
 
@@ -1217,6 +1225,12 @@ namespace bigBang
     */
    void universe::draw(double metresPerPixel)
    {
+      if (galaxy)
+      {
+         drawGalaxy(metresPerPixel);
+         return;
+      }
+
       // Draw the stars first, so that the particles touching them are in front of the glow.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
@@ -1240,6 +1254,50 @@ namespace bigBang
             drawMass(pVectorOld[i], metresPerPixel);
          }
       }
+   }
+
+   /*
+    * Draw the black hole at the centre of a galaxy, and then the groups of stars.  Those that are
+    * small enough are drawn as points, which is much faster than drawing circles.
+    */
+   void universe::drawGalaxy(double metresPerPixel)
+   {
+      const double scale    = sqrt(std::min(1.0, maxFullSizeStars / pVectorOld.size())),
+                   radius   = unitRadius * scale,
+                   diameter = 2.0 * radius / metresPerPixel, // (pixels)
+                   light    = brightness();
+
+      drawParticle(pVectorOld[0], metresPerPixel);
+
+      if (diameter > maxPointSize)
+      {
+         for (unsigned int i = 1; i < pVectorOld.size(); ++i)
+         {
+            drawStarGroup(pVectorOld[i], radius, light);
+         }
+      }
+      else drawPoints(std::max(1.0, diameter), light);
+
+      if (showMasses) drawMass(pVectorOld[0], metresPerPixel);
+   }
+
+   /*
+    * Draw every particle except the first as a point, with the given diameter in pixels.
+    */
+   void universe::drawPoints(double diameter, double light)
+   {
+      glPointSize(diameter);
+      glBegin(GL_POINTS);
+
+      for (unsigned int i = 1; i < pVectorOld.size(); ++i)
+      {
+         const particle &p = pVectorOld[i];
+
+         glColor3f(light * p.red, light * p.green, light * p.blue);
+         glVertex2f(p.pos.x, p.pos.y);
+      }
+
+      glEnd();
    }
 
    /*
@@ -1370,7 +1428,6 @@ namespace bigBang
             {
                if      (p.isBlackHole) drawBlackHole(copy, radius, ringRadius, brightness() * glow);
                else if (isLuminous(p)) drawStar(copy, radius, ringRadius, brightness());
-               else if (galaxy       ) drawStarGroup(copy, radius, brightness());
                else                    drawBall(copy, radius, brightness());
             }
          }
@@ -1510,6 +1567,8 @@ namespace bigBang
     */
    bool universe::allVisibleInOneClump(void)
    {
+      if (galaxy) return false; // Stars do not form clumps, as they do not collide.
+
       const double maxGap = maxTouchingGap * radiusOfMass(minMass);
 
       std::vector<bool>         found(pVectorOld.size(), false);
@@ -1721,6 +1780,21 @@ namespace bigBang
    {
       forces.resize(pVectorOld.size());
 
+      if (galaxy) findGalaxyForces(); else findPairForces();
+
+      maxAcceleration = 0.0;
+
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
+      {
+         maxAcceleration = std::max(maxAcceleration, magnitude(forces[i]) / pVectorOld[i].mass);
+      }
+   }
+
+   /*
+    * Find the gravity between every pair of particles.
+    */
+   void universe::findPairForces(void)
+   {
       // Sum the forces on each particle.  The particles are shared between several threads, each of
       // which must change only the forces on its own particles.  Therefore the force between each
       // pair is calculated twice, once for each particle.  The result does not depend on nThreads.
@@ -1756,23 +1830,66 @@ namespace bigBang
                (wrapEdges && wrapGravity)? sumGravityOfCopies(i, data): sumGravity(i, data);
          }
       }
+   }
 
-      if (galaxy)
+   /*
+    * Find the gravity in a galaxy, including that of its unseen mass.
+    *
+    * There are too many stars to consider every pair.  Gravity does not become stronger within
+    * minGravityDistance, so it varies little between the points of a grid, and can be found from
+    * those.  Pairs that include the black hole, as it is so heavy, or any of the few stars that
+    * leave the grid are considered exactly.
+    */
+   void universe::findGalaxyForces(void)
+   {
+      const int         n = pVectorOld.size();
+      std::vector<bool> onGrid(n, false);
+
+      grid.setShape(gridSize * galaxyRadius, minGravityDistance);
+      grid.clear();
+
+      for (int i = 1; i < n; ++i)
       {
-         for (int i = 0; i < n; ++i)
-         {
-            const rec2vector &pos = pVectorOld[i].pos;
-            const double      d   = magnitude(pos);
+         const particle &p = pVectorOld[i];
 
-            if (d > 0.0) forces[i] -= pos * (pVectorOld[i].mass * unseenPull(d) / d);
-         }
+         onGrid[i] = grid.contains(p.pos.x, p.pos.y);
+
+         if (onGrid[i]) grid.addMass(p.pos.x, p.pos.y, p.mass);
       }
 
-      maxAcceleration = 0.0;
+      grid.findGravity(chooseNumberOfThreads(n));
 
-      for (unsigned int i = 0; i < pVectorOld.size(); ++i)
+      for (int i = 0; i < n; ++i)
       {
-         maxAcceleration = std::max(maxAcceleration, magnitude(forces[i]) / pVectorOld[i].mass);
+         const particle &p = pVectorOld[i];
+         const double    d = magnitude(p.pos);
+
+         forces[i] = rec2vector(0.0, 0.0);
+
+         if (onGrid[i]) forces[i] += grid.gravityAt(p.pos.x, p.pos.y) * (G * p.mass);
+         if (d > 0.0  ) forces[i] -= p.pos * (p.mass * unseenPull(d) / d);
+      }
+
+      for (int i = 0; i < n; ++i)
+      {
+         if (onGrid[i]) continue;
+
+         for (int j = 0; j < n; ++j)
+         {
+            // Consider each pair once.
+            if (j == i || (!onGrid[j] && j < i)) continue;
+
+            const particle  &p1    = pVectorOld[i],
+                            &p2    = pVectorOld[j];
+            const rec2vector force = gravForce
+            (
+               p2.pos - p1.pos, p1.mass * p2.mass,
+               std::max(minGravityDistance, p1.radius + p2.radius)
+            );
+
+            forces[i] += force;
+            forces[j] -= force;
+         }
       }
    }
 
