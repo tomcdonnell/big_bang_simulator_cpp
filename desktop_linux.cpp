@@ -241,7 +241,7 @@ namespace
       char          filename[4096];
       const ssize_t length = readlink("/proc/self/exe", filename, sizeof(filename));
 
-      return (length > 0)? std::string(filename, length): "big_bang_simulator";
+      return (length > 0)? std::string(filename, length): "big-bang-simulator";
    }
 
    /*

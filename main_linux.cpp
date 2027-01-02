@@ -132,7 +132,7 @@ namespace
    {
       printf
       (
-         "Usage: big_bang_simulator [option]\n"
+         "Usage: big-bang-simulator [option]\n"
          "\n"
          "With no option, runs in a window.\n"
          "\n"

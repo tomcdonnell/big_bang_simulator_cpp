@@ -2,5 +2,5 @@
 *.scr
 settings_rc.o
 *.deb
-big_bang_simulator
+big-bang-simulator
 package/

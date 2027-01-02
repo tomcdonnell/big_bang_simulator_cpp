@@ -33,7 +33,7 @@ Building and running under Ubuntu
 
 Big Bang Simulator is then among the other applications.  Right-click its icon for *Fill the Screen* and *Settings*.  The package can be copied to other computers that have the same version of Ubuntu or a later one (24.04 or later).
 
-To run it without installing it, use `make` and then `./big_bang_simulator`.  The option `--help` lists the other options.
+To run it without installing it, use `make` and then `./big-bang-simulator`.  The option `--help` lists the other options.
 
 Using as a screensaver in Ubuntu
 --------------------------------

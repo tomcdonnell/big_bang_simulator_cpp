@@ -32,7 +32,7 @@ settings_rc.o: settings.rc range_slider.h settings_ids.h
 
 else
 
-TARGET   = big_bang_simulator
+TARGET   = big-bang-simulator
 PACKAGES = gtk+-3.0 gio-2.0 x11 xrandr gl freetype2 fontconfig
 
 SOURCES += main_linux.cpp desktop_linux.cpp font_linux.cpp settings_window_linux.cpp
@@ -53,7 +53,7 @@ deb: $(PACKAGE)
 
 $(PACKAGE): $(TARGET) $(wildcard linux/*)
 	rm -rf package
-	install -D -s $(TARGET) package/usr/bin/big-bang-simulator
+	install -D -s -t package/usr/bin $(TARGET)
 	install -D -m 644 linux/big-bang-simulator.desktop -t package/usr/share/applications
 	install -D -m 644 linux/big-bang-simulator.svg -t package/usr/share/icons/hicolor/scalable/apps
 	mkdir package/DEBIAN
