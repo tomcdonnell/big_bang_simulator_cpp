@@ -82,6 +82,7 @@ namespace bigBang
       return (double)position / settingInfos[id].stepsPerUnit;
    }
 
+   int  positionOfValue(int id, double value);
    int  defaultPosition(int id);
    int  loadPosition(int id);
    bool savePosition(int id, int position);

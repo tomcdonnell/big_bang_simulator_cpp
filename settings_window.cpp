@@ -11,6 +11,7 @@
 #include "settings_window.h"
 
 #include "range_slider.h"
+#include "scenarios.h"
 #include "settings.h"
 #include "settings_ids.h"
 
@@ -27,7 +28,7 @@ namespace
    using namespace bigBang;
 
    // The names of the tabs, in order.  The page for each is in "settings.rc".
-   const char *const tabNames[] = {"Particles", "Physics", "Stars", "Display"};
+   const char *const tabNames[] = {"Scenarios", "Particles", "Physics", "Stars", "Display"};
    const int         nTabs      = sizeof(tabNames) / sizeof(tabNames[0]);
 
    // The two masses share one slider.
@@ -40,7 +41,10 @@ namespace
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
-   void enableControls(HWND window);
+   void getPositions(HWND window, int positions[N_SETTINGS]);
+   void showScenarioNames(HWND window);
+   void changeScenario(HWND window, int scenario);
+   void updateControls(HWND window);
 
    INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
    INT_PTR CALLBACK handlePageMessage(HWND, UINT, WPARAM, LPARAM);
@@ -221,13 +225,65 @@ namespace
    }
 
    /*
-    * Prevent settings from being changed if they have no effect.
+    *
     */
-   void enableControls(HWND window)
+   void getPositions(HWND window, int positions[N_SETTINGS])
+   {
+      for (int id = 0; id < N_SETTINGS; ++id) positions[id] = getPosition(window, id);
+   }
+
+   /*
+    *
+    */
+   void showScenarioNames(HWND window)
+   {
+      for (int i = 0; i <= nScenarios(); ++i)
+      {
+         SetWindowTextA(getControl(window, FIRST_SCENARIO + i), scenarioName(i));
+         SetWindowTextA
+         (
+            getControl(window, FIRST_SCENARIO_EXPLANATION + i), scenarioExplanation(i)
+         );
+      }
+   }
+
+   /*
+    * Called when a scenario is selected.
+    */
+   void changeScenario(HWND window, int scenario)
    {
       int positions[N_SETTINGS];
+      getPositions(window, positions);
 
-      for (int id = 0; id < N_SETTINGS; ++id) positions[id] = getPosition(window, id);
+      selectScenario(scenario, positions);
+
+      for (int id = 0; id < N_SETTINGS; ++id) setPosition(window, id, positions[id]);
+
+      updateControls(window);
+   }
+
+   /*
+    * Select the scenario that matches the settings, and prevent settings from being changed if they
+    * have no effect.
+    */
+   void updateControls(HWND window)
+   {
+      int positions[N_SETTINGS];
+      getPositions(window, positions);
+
+      const int scenario = findScenario(positions);
+
+      for (int i = 0; i <= nScenarios(); ++i)
+      {
+         const HWND button = getControl(window, FIRST_SCENARIO + i);
+
+         // 'Custom' cannot be selected by the user, since it has no values of its own.
+         const bool enabled =
+            (positions[RANDOMIZE] == 0 && (i < nScenarios() || i == scenario));
+
+         SendMessage(button, BM_SETCHECK, (i == scenario)? BST_CHECKED: BST_UNCHECKED, 0);
+         EnableWindow(button, enabled);
+      }
 
       for (int id = 0; id < N_SETTINGS; ++id)
       {
@@ -248,6 +304,7 @@ namespace
       {
        case WM_INITDIALOG:
          createPages(window);
+         showScenarioNames(window);
 
          for (int id = 0; id < N_SETTINGS; ++id)
          {
@@ -267,10 +324,10 @@ namespace
 
             setPosition(window, id, loadPosition(id));
          }
-         enableControls(window);
+         updateControls(window);
 
-         // Begin with the first setting selected.  (Returning TRUE would select something else.)
-         SetFocus(getControl(window, FIRST_CONTROL));
+         // Begin with the tabs selected.  (Returning TRUE would select something else.)
+         SetFocus(GetDlgItem(window, TAB_CONTROL));
          return FALSE;
 
 
@@ -282,22 +339,35 @@ namespace
 
        case WM_HSCROLL:
          displayValue(window, GetDlgCtrlID((HWND)lParam) - FIRST_CONTROL);
-         enableControls(window);
+         updateControls(window);
          return TRUE;
 
 
        case WM_COMMAND:
+         if
+         (
+            LOWORD(wParam) >= FIRST_SCENARIO && LOWORD(wParam) < FIRST_SCENARIO + nScenarios() &&
+            HIWORD(wParam) == BN_CLICKED
+         )
+         {
+            changeScenario(window, LOWORD(wParam) - FIRST_SCENARIO);
+            return TRUE;
+         }
+
          switch (LOWORD(wParam))
          {
           case DEFAULTS_BUTTON:
             for (int id = 0; id < N_SETTINGS; ++id) setPosition(window, id, defaultPosition(id));
-            enableControls(window);
+            updateControls(window);
             return TRUE;
 
+          case FIRST_CONTROL + ACCRETION:
+          case FIRST_CONTROL + STELLAR_EVOLUTION:
           case FIRST_CONTROL + WRAP_EDGES:
+          case FIRST_CONTROL + WRAP_GRAVITY:
           case FIRST_CONTROL + GALAXY:
           case FIRST_CONTROL + RANDOMIZE:
-            enableControls(window);
+            updateControls(window);
             return TRUE;
 
           case IDOK:

@@ -22,8 +22,8 @@ CAPTION "Big Bang Simulator Settings"
 FONT 8, "MS Shell Dlg"
 BEGIN
    AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 19, 10, 237, 460, 10
-   LTEXT   "Each simulation is of a random type (eg. a solar system).  Only the settings on the "
-           "Display tab are used.",
+   LTEXT   "Each restart chooses a scenario from the Scenarios tab at random, and varies its "
+           "values.  Only the settings on the Display tab are used.",
            -1, 22, 248, 448, 9
 
    PUSHBUTTON    "&Defaults", DEFAULTS_BUTTON,   8, 262, 54, 14
@@ -35,6 +35,31 @@ BEGIN
 END
 
 // One page for each tab.  "settings_window.cpp" displays the page that is selected.
+// The text beside each radio button is in "scenarios.cpp".
+SCENARIOS_PAGE DIALOGEX 0, 0, 462, 206
+STYLE PAGE_STYLE
+FONT 8, "MS Shell Dlg"
+BEGIN
+   LTEXT   "Selecting a scenario sets values in the other tabs.  They can then be changed.  The "
+           "settings on the Display tab are not affected.",
+           -1, 8, 7, 446, 17
+
+   // These must be consecutive, so that Windows treats them as one group.
+   AUTORADIOBUTTON "", FIRST_SCENARIO + 0, 8, 30, 446, 10, WS_GROUP | WS_TABSTOP
+   AUTORADIOBUTTON "", FIRST_SCENARIO + 1, 8, 61, 446, 10
+   AUTORADIOBUTTON "", FIRST_SCENARIO + 2, 8, 92, 446, 10
+   AUTORADIOBUTTON "", FIRST_SCENARIO + 3, 8, 123, 446, 10
+   AUTORADIOBUTTON "", FIRST_SCENARIO + 4, 8, 154, 446, 10
+   AUTORADIOBUTTON "", FIRST_SCENARIO + 5, 8, 185, 446, 10
+
+   LTEXT "", FIRST_SCENARIO_EXPLANATION + 0, 20, 41, 434, 17
+   LTEXT "", FIRST_SCENARIO_EXPLANATION + 1, 20, 72, 434, 17
+   LTEXT "", FIRST_SCENARIO_EXPLANATION + 2, 20, 103, 434, 17
+   LTEXT "", FIRST_SCENARIO_EXPLANATION + 3, 20, 134, 434, 17
+   LTEXT "", FIRST_SCENARIO_EXPLANATION + 4, 20, 165, 434, 17
+   LTEXT "", FIRST_SCENARIO_EXPLANATION + 5, 20, 196, 434, 9
+END
+
 PARTICLES_PAGE DIALOGEX 0, 0, 462, 206
 STYLE PAGE_STYLE
 FONT 8, "MS Shell Dlg"

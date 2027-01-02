@@ -35,7 +35,6 @@ namespace
    using namespace bigBang;
 
    double defaultValue(int id);
-   int    positionOfValue(int id, double value);
 
    bool loadValue(int id, double &value);
    bool saveValue(int id, double value);
@@ -84,6 +83,16 @@ namespace bigBang
 
       // The default might be between two slider positions, so must not be calculated from one.
       return (position == defaultPosition(id))? defaultValue(id): valueOfPosition(id, position);
+   }
+
+   /*
+    * Return the slider position nearest to the value.
+    */
+   int positionOfValue(int id, double value)
+   {
+      const double position = floor(value * settingInfos[id].stepsPerUnit + 0.5);
+
+      return (int)std::max((double)minPosition(id), std::min(position, (double)maxPosition(id)));
    }
 
    /*
@@ -194,16 +203,6 @@ namespace
        case SPEED_PERCENT    : return 100.0;
        default             : return 0.0; // RANDOMIZE
       }
-   }
-
-   /*
-    * Return the slider position nearest to the value.
-    */
-   int positionOfValue(int id, double value)
-   {
-      const double position = floor(value * settingInfos[id].stepsPerUnit + 0.5);
-
-      return (int)std::max((double)minPosition(id), std::min(position, (double)maxPosition(id)));
    }
 
    /*
