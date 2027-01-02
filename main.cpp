@@ -110,7 +110,7 @@ namespace
 
    int  choosePixelFormat(HDC);
    bool initOpenGl(view &);
-   void createDigits(HDC);
+   void createCharacters(HDC);
    void disableVsync(void);
 
    void mainLoop(void);
@@ -468,16 +468,16 @@ namespace
       if (v.glContext == NULL || !wglMakeCurrent(v.deviceContext, v.glContext)) return false;
 
       disableVsync();
-      createDigits(v.deviceContext);
+      createCharacters(v.deviceContext);
 
       return true;
    }
 
    /*
     * Create the display lists that universe::draw() uses to draw numbers.
-    * The digits are filled shapes, so they can be drawn at any size.
+    * The characters are filled shapes, so they can be drawn at any size.
     */
-   void createDigits(HDC deviceContext)
+   void createCharacters(HDC deviceContext)
    {
       const HFONT font = CreateFontA
       (
@@ -486,11 +486,13 @@ namespace
       );
 
       const HGDIOBJ     oldFont = SelectObject(deviceContext, font);
-      GLYPHMETRICSFLOAT metrics[10];
+      const int         nChars  = universe::lastChar - universe::firstChar + 1;
+      GLYPHMETRICSFLOAT metrics[nChars];
 
       wglUseFontOutlinesA
       (
-         deviceContext, '0', 10, universe::firstDigitList, 0.0, 0.0, WGL_FONT_POLYGONS, metrics
+         deviceContext, universe::firstChar, nChars, universe::firstCharList, 0.0, 0.0,
+         WGL_FONT_POLYGONS, metrics
       );
 
       SelectObject(deviceContext, oldFont);

@@ -249,9 +249,9 @@ namespace bigBang
       double     getGasDrag(void)        const {return gasDrag       ;}
       double     getGasHalfLife(void)    const {return gasHalfLife   ;}
 
-      // OpenGL display lists firstDigitList to firstDigitList + 9 must draw the digits 0 to 9 before
-      // draw() is called (see createDigits() in "main.cpp").
-      enum {firstDigitList = 1};
+      // OpenGL display lists, numbered consecutively from firstCharList, must draw the characters
+      // from firstChar to lastChar before draw() is called (see createCharacters() in "main.cpp").
+      enum {firstCharList = 1, firstChar = '.', lastChar = 'k'};
 
     private:
 
@@ -342,7 +342,7 @@ namespace bigBang
       void   drawFlash(const flash &);
       void   drawParticle(const particle &, double metresPerPixel);
       void   drawMass(const particle &, double metresPerPixel);
-      void   drawNumber(int n, const particle &, double size, double metresPerPixel);
+      void   drawNumber(const char *text, const particle &, double size, double metresPerPixel);
       bool   isVisible(const particle &);
       bool   allVisibleInOneClump(void);
       double brightness(void);

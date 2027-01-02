@@ -115,9 +115,13 @@ namespace
    const int maxPlacementAttempts = 500, // For each particle.
              nPlacementColumns    = 128; // See universe::init().
 
-   // Dimensions of each digit drawn by the display lists (see createDigits() in "main.cpp").
+   // Dimensions of the characters drawn by the display lists (see createCharacters() in
+   // "main.cpp").  The widths include the space between characters.
    const double
-   digitWidth  = 0.498, // Including the space between digits.
+   digitWidth  = 0.498, // Also that of 'k'.
+   pointWidth  = 0.249,
+   megaWidth   = 0.746, // Of 'M'.
+   gigaWidth   = 0.697, // Of 'G'.
    digitHeight = 0.643;
 
    const double
@@ -170,6 +174,48 @@ namespace
       if (nParticles < minParticlesForThreads) return 1;
 
       return std::min(nCores, nParticles / particlesPerThread);
+   }
+
+   /*
+    * Write a mass (kg) as text, with a suffix for thousands (k), millions (M) or billions (G).
+    * There is a decimal point only if there would otherwise be just one digit (eg. 950, 1.5k, 89k).
+    */
+   void writeMass(double mass, char text[16])
+   {
+      const char *const suffixes = "kMG";
+
+      if (mass < 999.5)
+      {
+         sprintf(text, "%.0f", mass);
+         return;
+      }
+
+      int i = 0;
+
+      for (mass /= 1000.0; mass >= 999.5 && suffixes[i + 1] != '\0'; mass /= 1000.0) ++i;
+
+      sprintf(text, (mass < 9.95)? "%.1f%c": "%.0f%c", mass, suffixes[i]);
+   }
+
+   /*
+    * Return the width of text written by writeMass(), as a multiple of the font size.
+    */
+   double widthOfText(const char *text)
+   {
+      double width = 0.0;
+
+      for (; *text != '\0'; ++text)
+      {
+         switch (*text)
+         {
+          case '.': width += pointWidth; break;
+          case 'M': width += megaWidth;  break;
+          case 'G': width += gigaWidth;  break;
+          default : width += digitWidth; break;
+         }
+      }
+
+      return width;
    }
 
    /*
@@ -860,13 +906,13 @@ namespace bigBang
     */
    void universe::drawMass(const particle &p, double metresPerPixel)
    {
-      const int n       = (int)floor(p.mass + 0.5),
-                nDigits = 1 + (int)floor(log10((double)std::max(1, n)));
+      char text[16];
+      writeMass(p.mass, text);
 
       // Just large enough to be read comfortably, whatever the size of the particle.
       const double size = numberSize * metresPerPixel;
 
-      const double width = nDigits * digitWidth * size;
+      const double width = widthOfText(text) * size;
 
       // In a very small window (eg. the Windows screensaver preview) it would hide too much.
       if (width > 0.2 * halfWorldDim.x) return;
@@ -883,7 +929,7 @@ namespace bigBang
             copy.pos.x += x * 2.0 * halfWorldDim.x;
             copy.pos.y += y * 2.0 * halfWorldDim.y;
 
-            drawNumber(n, copy, size, metresPerPixel);
+            drawNumber(text, copy, size, metresPerPixel);
          }
       }
    }
@@ -894,13 +940,13 @@ namespace bigBang
     * dark for black to be seen against it (eg. blue), the outline is paler.
     * On a black hole the number is instead in the pale colour, with a black outline.
     */
-   void universe::drawNumber(int n, const particle &p, double size, double metresPerPixel)
+   void universe::drawNumber
+   (
+      const char *text, const particle &p, double size, double metresPerPixel
+   )
    {
-      char text[16];
-      sprintf(text, "%d", n);
-
       const int    length  = strlen(text);
-      const double left    = p.pos.x - 0.5 * size * digitWidth * length,
+      const double left    = p.pos.x - 0.5 * size * widthOfText(text),
                    bottom  = p.pos.y - 0.5 * size * digitHeight,
                    outline = metresPerPixel;
 
@@ -909,7 +955,7 @@ namespace bigBang
                    luminance    = 0.30 * p.red + 0.59 * p.green + 0.11 * p.blue,
                    white        = std::max(0.0, (minLuminance - luminance) / (1.0 - luminance));
 
-      glListBase(firstDigitList - '0');
+      glListBase(firstCharList - firstChar);
 
       // Draw the outline by moving the number slightly in each of eight directions.
       for (int i = 0; i <= 8; ++i)
