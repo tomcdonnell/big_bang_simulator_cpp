@@ -108,6 +108,9 @@ namespace
 
    const int nScenarios = sizeof(scenarios) / sizeof(scenarios[0]);
 
+   // Fraction of universes, of every type, that have stellar evolution.
+   const double evolutionProbability = 0.75;
+
    int chooseScenario(void);
 
    inline double randomValue(const range &r) {return random(r.least, r.greatest);}
@@ -136,7 +139,7 @@ namespace bigBang
       settings[GRAVITY          ] = randomValue(s.gravity);
       settings[REBOUND_COEFF    ] = randomValue(s.reboundCoeff);
       settings[ACCRETION        ] = (s.accretion)? 1.0: 0.0;
-      settings[STELLAR_EVOLUTION] = 1.0;
+      settings[STELLAR_EVOLUTION] = (random(0.0, 1.0) < evolutionProbability)? 1.0: 0.0;
       settings[WRAP_EDGES       ] = (s.wrapEdges)? 1.0: 0.0;
       settings[WRAP_GRAVITY     ] = (s.wrapEdges)? 1.0: 0.0;
    }
