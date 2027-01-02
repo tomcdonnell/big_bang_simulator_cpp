@@ -66,6 +66,7 @@ namespace bigBang
       {"WrapEdges"        ,  0,    1,    1, 1.0 , NULL      },
       {"WrapGravity"      ,  0,    1,    1, 1.0 , NULL      },
       {"ShowMasses"       ,  0,    1,    1, 1.0 , NULL      },
+      {"Galaxy"           ,  0,    1,    1, 1.0 , NULL      },
       {"Randomize"        ,  0,    1,    1, 1.0 , NULL      }
    };
 }
@@ -127,12 +128,14 @@ namespace bigBang
    /*
     * Return true if the setting has an effect, given the positions of all of them.  WRAP_GRAVITY
     * has an effect only if WRAP_EDGES is selected, and INITIAL_ROTATION and GAS_DRAG only if it is
-    * not.  GAS_DRAG also needs a central body, and GAS_HALF_LIFE needs gas drag.  If RANDOMIZE is
-    * selected, only the settings that chooseRandomSettings() does not change have an effect.
+    * not.  GAS_DRAG also needs a central body, and GAS_HALF_LIFE needs gas drag.  GALAXY takes the
+    * place of most of the others.  If RANDOMIZE is selected, only the settings that
+    * chooseRandomSettings() does not change have an effect.
     */
    bool settingHasEffect(int id, const int positions[N_SETTINGS])
    {
       const bool randomize = (positions[RANDOMIZE ] == 1),
+                 galaxy    = (positions[GALAXY    ] == 1),
                  wrapEdges = (positions[WRAP_EDGES] == 1),
                  gasOrbits = (!wrapEdges && positions[CENTRAL_MASS] > 0),
                  gasDrags  = (gasOrbits && positions[GAS_DRAG] > 0);
@@ -143,11 +146,15 @@ namespace bigBang
        case REFRESH_PERIOD  :
        case SHOW_MASSES     :
        case RANDOMIZE       : return true;
-       case WRAP_GRAVITY    : return !randomize &&  wrapEdges;
-       case INITIAL_ROTATION: return !randomize && !wrapEdges;
-       case GAS_DRAG        : return !randomize &&  gasOrbits;
-       case GAS_HALF_LIFE   : return !randomize &&  gasDrags;
-       default              : return !randomize;
+       case N_PARTICLES     :
+       case UNIT_RADIUS     :
+       case GRAVITY         :
+       case GALAXY          : return !randomize;
+       case WRAP_GRAVITY    : return !randomize && !galaxy &&  wrapEdges;
+       case INITIAL_ROTATION: return !randomize && !galaxy && !wrapEdges;
+       case GAS_DRAG        : return !randomize && !galaxy &&  gasOrbits;
+       case GAS_HALF_LIFE   : return !randomize && !galaxy &&  gasDrags;
+       default              : return !randomize && !galaxy;
       }
    }
 }
@@ -183,6 +190,7 @@ namespace
        case WRAP_EDGES       : return U.getWrapEdges();
        case WRAP_GRAVITY     : return U.getWrapGravity();
        case SHOW_MASSES      : return U.getShowMasses();
+       case GALAXY           : return U.getGalaxy();
        case SPEED_PERCENT    : return 100.0;
        default             : return 0.0; // RANDOMIZE
       }

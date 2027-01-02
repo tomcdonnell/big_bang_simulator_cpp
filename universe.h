@@ -24,6 +24,11 @@ namespace bigBang
 {
    using namespace TomsLibVector;
 
+   struct colour
+   {
+      double red, green, blue; // Range [0.0, 1.0].
+   };
+
    class particle
    {
     public:
@@ -188,6 +193,7 @@ namespace bigBang
          const double _maxMass           = 20.0  ,
          const bool   _stellarEvolution  = true  ,
          const bool   _showMasses        = false ,
+         const bool   _galaxy            = false ,
          const double _restingSpeed      =  1.0
       )
       :
@@ -196,19 +202,20 @@ namespace bigBang
       unitRadius(_unitRadius)        ,
       minMass(_minMass)              ,
       maxMass(_maxMass)              ,
-      maxInitialV(_maxInitialV)      ,
+      maxInitialV((_galaxy)? 0.0: _maxInitialV),
       initialRotation(_initialRotation),
-      centralMass(_centralMass)      ,
+      centralMass((_galaxy)? galaxyCentralMass(): _centralMass),
       reboundCoeff(_reboundCoeff)    ,
       restingSpeed(_restingSpeed)    ,
-      wrapEdges(_wrapEdges)          ,
+      wrapEdges(_wrapEdges && !_galaxy),
       wrapGravity(_wrapGravity)      ,
-      accretion(_accretion)          ,
-      stellarEvolution(_stellarEvolution),
+      accretion(_accretion && !_galaxy),
+      stellarEvolution(_stellarEvolution && !_galaxy),
       showMasses(_showMasses)        ,
+      galaxy(_galaxy)                ,
       refreshPeriod(_refreshPeriod)  ,
       gasDrag(_gasDrag)              ,
-      gasHalfLife(_gasHalfLife)      ,
+      gasHalfLife((_galaxy)? 0.0: _gasHalfLife),
       gasLeft(1.0)                   ,
       nSteps(0)                      ,
       nSettledSteps(0)               ,
@@ -217,11 +224,18 @@ namespace bigBang
       absorptionsDue(0.0)            ,
       maxAcceleration(0.0)           ,
       previousTimeStep(0.0)          ,
-      contactsTimeStep(0.0)
+      contactsTimeStep(0.0)          ,
+      galaxyRadius(0.0)              ,
+      haloCoreRadius(0.0)            ,
+      haloSpeedSquared(0.0)          ,
+      minGravityDistance(0.0)
       {}
 
       // Average of the random initial masses given to particles.
       static double averageMass(double minMass, double maxMass);
+
+      // The value of centralMass for every galaxy.
+      static double galaxyCentralMass(void) {return 0.05;}
 
       void setShape(double aspectRatio); // Must be called before init().
       void init(void);
@@ -244,6 +258,7 @@ namespace bigBang
       bool       getAccretion(void)      const {return accretion     ;}
       bool getStellarEvolution(void)     const {return stellarEvolution;}
       bool       getShowMasses(void)     const {return showMasses    ;}
+      bool       getGalaxy(void)         const {return galaxy        ;}
       double     getRefreshPeriod(void)  const {return refreshPeriod ;}
       double     getGasDrag(void)        const {return gasDrag       ;}
       double     getGasHalfLife(void)    const {return gasHalfLife   ;}
@@ -281,6 +296,14 @@ namespace bigBang
       void addRotation(void);
       void addOrbitalMotion(void);
       void findCopiesForces(void);
+
+      void       createHalo(double discMass);
+      rec2vector randomGalaxyPosition(void) const;
+      colour     randomGalaxyColour(const rec2vector &pos) const;
+      void       addGalaxyRotation(void);
+      double     haloPull(double distance) const;
+      double     orbitalSpeed(double distance, double innerMass) const;
+      void       sortByDistance(std::vector<std::pair<double, unsigned int> > &distances) const;
 
       void findClosePairs(const std::vector<particle> &);
       void updateClosePairs(void);
@@ -387,12 +410,18 @@ namespace bigBang
                                    // explode as supernovas (see evolveStars()).
       const bool showMasses;       // If true, black holes and heavy particles display their masses.
 
+      const bool galaxy; // If true, each particle stands for many stars, so that particles pass
+                         // through each other, and they begin as a rotating disc inside a halo of
+                         // dark matter (see createHalo()).  Takes the place of the settings that
+                         // would conflict with this.
+
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.
 
-      const double gasDrag; // (kg/s) Drag force on a particle with a mass of 1 kg, for each m/s of
+      double gasDrag;       // (kg/s) Drag force on a particle with a mass of 1 kg, for each m/s of
                             // its velocity relative to the gas that orbits the central body.  Has no
                             // effect if there is no central body, or if wrapEdges is true.
+                            // Calculated by addGalaxyRotation() if galaxy is true.
 
       const double gasHalfLife; // (s) Simulated time in which the gas drag halves, as the gas
                                 // disperses.  If 0.0, it never disperses.
@@ -441,6 +470,13 @@ namespace bigBang
       // Contacts supported in the previous time step, in ascending order of (i, j).
       std::vector<contact> contacts;
       double               contactsTimeStep;
+
+      // These are 0.0 unless galaxy is true (see createHalo()).
+      double galaxyRadius,       // (m) Greatest initial distance of a particle from the centre.
+             haloCoreRadius,     // (m) Most of the increase in haloPull() is within this distance.
+             haloSpeedSquared,   // (m^2/s^2) For orbits far from the centre, due to the halo alone.
+             minGravityDistance; // (m) Gravity between particles closer than this is as if they were
+                                 //   this far apart, since each is a group of stars, not a point.
    };
 }
 

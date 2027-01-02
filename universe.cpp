@@ -34,11 +34,6 @@ namespace
 {
    using namespace bigBang;
 
-   struct colour
-   {
-      double red, green, blue; // Range [0.0, 1.0].
-   };
-
    const double worldArea = 1920.0 * 1080.0; // (m^2) Area of the visible part of the universe.
 
    const double stepsPerMinute = 3600.0; // Calls to simulate().
@@ -114,6 +109,21 @@ namespace
    // small masses are more likely than large ones.  This value is that expected for bodies that
    // repeatedly collide and break up, such as asteroids (Dohnanyi 1969).  It must not be 1.0 or 2.0.
    const double massExponent = 11.0 / 6.0;
+
+   // Galaxies (see universe::createHalo()).  The distances are fractions of the radius of the disc.
+   const double
+   galaxySize         = 0.78, // Radius of the disc / distance from the centre to the nearest edge.
+   discScaleLength    = 0.38, // The density of the disc falls by a factor of e in this distance.
+   discHoleRadius     = 0.07, // No particles begin this near to the central black hole.
+   haloCoreSize       = 0.19, // See universe::haloCoreRadius.
+   starGroupSize      = 0.095, // See universe::minGravityDistance.  If this is too small, the arms
+                              // break up into clumps.
+   haloMass           = 3.0,  // Mass of the halo inside the radius of the disc / mass of the disc.
+   discStability      = 1.2,  // Toomre's Q.  Below 1, gravity breaks the disc into clumps.  If this
+                              // is much greater, the random motion of the stars prevents arms.
+   dragPerTurn        = 0.7;  // Fraction (approximately) of its random motion that a particle with a
+                              // mass of 1 kg loses to gas drag in each turn of the disc.  Without
+                              // this arms soon fade, and if it is too great they become clumps.
 
    // These are used when creating a universe.
    const int maxPlacementAttempts = 500, // For each particle.
@@ -257,6 +267,15 @@ namespace
                    mass = pow(random(pow(maxMass, k), pow(minMass, k)), 1.0 / k);
 
       return std::max(minMass, std::min(mass, maxMass)); // Prevent rounding errors.
+   }
+
+   /*
+    * Return a random number from the normal distribution with mean 0.0 and standard deviation 1.0.
+    */
+   double randomNormal(void)
+   {
+      // (The Box-Muller method.)
+      return sqrt(-2.0 * log(random(1.0e-9, 1.0))) * cos(random(0.0, 2.0 * M_PI));
    }
 
    /*
@@ -405,6 +424,27 @@ namespace
    }
 
    /*
+    * Draw a group of stars in a galaxy, which is too far away for its parts to be seen.  It gives
+    * out its own light, so it is not shaded.
+    */
+   void drawStarGroup(const particle &p, double radius, double brightness)
+   {
+      const int nSides = 12;
+
+      glColor3f(brightness * p.red, brightness * p.green, brightness * p.blue);
+      glBegin(GL_POLYGON);
+
+      for (int i = 0; i < nSides; ++i)
+      {
+         const double angle = 2.0 * M_PI * i / nSides;
+
+         glVertex2f(p.pos.x + radius * cos(angle), p.pos.y + radius * sin(angle));
+      }
+
+      glEnd();
+   }
+
+   /*
     * Return true if the particle gives out its own light (except for the gas around a black hole).
     */
    bool isLuminous(const particle &p)
@@ -507,6 +547,7 @@ namespace bigBang
     *
     * Particles for which there is no room are left out.  If they were allowed to overlap, they
     * might never separate, and attempting to separate them in every step would take extremely long.
+    * (If galaxy is true they may overlap, since they do not collide.)
     */
    void universe::init(void)
    {
@@ -531,6 +572,8 @@ namespace bigBang
 
       for (i = (centralMass > 0.0)? 1: 0; i < nParticles; ++i) othersMass += pVectorOld[i].mass;
 
+      if (galaxy) createHalo(othersMass);
+
       // The particles that have been placed, in columns from left to right so that each new
       // particle need be compared only with those near it.
       std::vector<std::vector<outline> > columns(nPlacementColumns);
@@ -550,7 +593,9 @@ namespace bigBang
          outline  o = {p.pos, p.radius, -1};
 
          plannedMass += p.mass;
-         placed       = isCentral;
+         placed       = isCentral || galaxy;
+
+         if (galaxy && !isCentral) o.pos = randomGalaxyPosition();
 
          for (int attempt = 0; attempt < maxPlacementAttempts && !placed; ++attempt)
          {
@@ -575,7 +620,9 @@ namespace bigBang
 
             setColour
             (
-               p, (stellarEvolution)? evolvedColour(p, p.mass): colourOfPlanet(p.colourPosition)
+               p,
+               (galaxy          )? randomGalaxyColour(p.pos):
+               (stellarEvolution)? evolvedColour(p, p.mass): colourOfPlanet(p.colourPosition)
             );
          }
 
@@ -613,8 +660,10 @@ namespace bigBang
          if (!wrapEdges) pVectorOld[i].pos -= meanPos;
       }
 
+      if (galaxy) addGalaxyRotation();
+
       // If the edges are joined there is no centre to rotate about.
-      if (!wrapEdges && initialRotation > 0.0)
+      else if (!wrapEdges && initialRotation > 0.0)
       {
          if (centralMass > 0.0) addOrbitalMotion(); else addRotation();
       }
@@ -740,6 +789,7 @@ namespace bigBang
     * Return a stationary central body with the given mass.  Its nature is what it would be if it
     * had formed from particles (see evolveStars()): a black hole if it is as heavy as a star that
     * leaves one, or else a star, or else (if it is too light to be a star) an ordinary particle.
+    * That of a galaxy is always a black hole.
     */
    particle universe::newCentralBody(double mass) const
    {
@@ -749,7 +799,7 @@ namespace bigBang
 
       p.colourPosition = 0.5;
 
-      if (mass >= blackHoleMass)
+      if (mass >= blackHoleMass || galaxy)
       {
          becomeBlackHole(p);
          p.absorbedMass = 0.0;
@@ -842,6 +892,154 @@ namespace bigBang
       // The total momentum must remain zero, so that the particles do not all drift out of view.
       // Subtracting the same velocity from every particle does not affect their relative velocities.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i) pVectorOld[i].vel -= momentum / totalMass;
+   }
+
+   /*
+    * Choose the size of the galaxy, and of the halo of dark matter that surrounds it.
+    *
+    * Real galaxies rotate too fast to be held together by the gravity of their stars and gas, so are
+    * thought to be inside much heavier halos.  The halo does not rotate with the disc, or change, so
+    * it only adds to the force towards the centre (see haloPull()).  Without it, the gravity of the
+    * disc's own particles would soon break the disc into a few large clumps.
+    */
+   void universe::createHalo(double discMass)
+   {
+      const double r = galaxySize * std::min(halfWorldDim.x, halfWorldDim.y);
+
+      galaxyRadius       = r;
+      haloCoreRadius     = haloCoreSize  * r;
+      minGravityDistance = starGroupSize * r;
+
+      // Make the pull at the edge of the disc equal to that of a mass of (haloMass * discMass).
+      haloSpeedSquared =
+         haloMass * G * discMass * (r * r + haloCoreRadius * haloCoreRadius) / (r * r * r);
+   }
+
+   /*
+    * Return the acceleration (m/s^2) towards the centre due to the halo.  Beyond its core, this is
+    * inversely proportional to distance, so that (as in real galaxies) stars at every distance orbit
+    * at about the same speed.
+    */
+   double universe::haloPull(double distance) const
+   {
+      return
+         haloSpeedSquared * distance / (distance * distance + haloCoreRadius * haloCoreRadius);
+   }
+
+   /*
+    * Return the speed of a circular orbit, given the total mass of the particles inside it.
+    */
+   double universe::orbitalSpeed(double distance, double innerMass) const
+   {
+      return sqrt(G * innerMass / distance + haloPull(distance) * distance);
+   }
+
+   /*
+    * Return a random position in the disc, whose density decreases exponentially with distance from
+    * the centre, as for the discs of real galaxies.
+    */
+   rec2vector universe::randomGalaxyPosition(void) const
+   {
+      const double angle = random(0.0, 2.0 * M_PI);
+      double       r;
+
+      // The sum of two exponentially distributed distances has the distribution needed.
+      do
+      {
+         r = -discScaleLength * (log(random(1.0e-9, 1.0)) + log(random(1.0e-9, 1.0)));
+      }
+      while (r < discHoleRadius || r > 1.0);
+
+      return rec2vector(cos(angle), sin(angle)) * (r * galaxyRadius);
+   }
+
+   /*
+    * Return the colour of a group of stars.  Those near the centre of a galaxy are mostly old, and
+    * so are yellow to orange.  Stars form mostly in the outer parts, where the light is mostly from
+    * those that are young and blue.
+    */
+   colour universe::randomGalaxyColour(const rec2vector &pos) const
+   {
+      const double r = magnitude(pos) / galaxyRadius;
+
+      return colourOfStar(0.6 * (1.0 - r) + random(-0.15, 0.15));
+   }
+
+   /*
+    * Give each particle the velocity of a circular orbit, plus enough random motion to prevent the
+    * disc from immediately breaking into clumps (Toomre 1964).  Also choose the gas drag.
+    *
+    * Nothing here causes spiral arms.  They form because gravity amplifies any part of the disc that
+    * is slightly denser than the rest, while the inner parts of the disc overtake the outer.
+    */
+   void universe::addGalaxyRotation(void)
+   {
+      std::vector<std::pair<double, unsigned int> > distances;
+      sortByDistance(distances);
+
+      const double scale    = discScaleLength * galaxyRadius,
+                   edge     = 1.0 / discScaleLength,
+                   discMass = pVectorOld[0].mass / centralMass,
+
+                   // (kg/m^2) What the density would be at the centre.
+                   density  =
+                      discMass / (2.0 * M_PI * scale * scale * (1.0 - (1.0 + edge) * exp(-edge)));
+
+      double     innerMass = pVectorOld[0].mass,
+                 totalMass = innerMass + discMass,
+                 turnTime  = 0.0; // (s) Duration of an orbit at half the radius of the disc.
+      rec2vector momentum(0.0, 0.0);
+
+      for (unsigned int k = 0; k < distances.size(); ++k)
+      {
+         const double r = distances[k].first;
+         particle    &p = pVectorOld[distances[k].second];
+
+         if (r == 0.0) continue; // There is no direction in which to orbit.
+
+         innerMass += p.mass;
+
+         const rec2vector outwards = (p.pos - pVectorOld[0].pos) / r,
+                          forwards = rec2vector(-outwards.y, outwards.x);
+         const double     speed    = orbitalSpeed(r, innerMass),
+
+                          // Where speed does not depend on distance, stars move in and out at this
+                          // rate (radians/s), and their random motion is less in the direction of
+                          // the orbit by a factor of sqrt(2).
+                          rate     = sqrt(2.0) * speed / r,
+                          spread   = std::min
+                          (
+                             0.5 * speed,
+                             discStability * 3.36 * G * density * exp(-r / scale) / rate
+                          );
+
+         if (r < 0.5 * galaxyRadius) turnTime = 2.0 * M_PI * r / speed;
+
+         p.vel +=
+            outwards * (spread * randomNormal()) +
+            forwards * (spread * randomNormal() / sqrt(2.0) + speed);
+
+         momentum += p.mass * p.vel;
+      }
+
+      for (unsigned int i = 0; i < pVectorOld.size(); ++i) pVectorOld[i].vel -= momentum / totalMass;
+
+      gasDrag = (turnTime > 0.0)? dragPerTurn / turnTime: 0.0;
+   }
+
+   /*
+    * Find the distance from the central body to each of the others, and its index, nearest first.
+    */
+   void universe::sortByDistance(std::vector<std::pair<double, unsigned int> > &distances) const
+   {
+      distances.clear();
+
+      for (unsigned int i = 1; i < pVectorOld.size(); ++i)
+      {
+         distances.push_back(std::make_pair(magnitude(pVectorOld[i].pos - pVectorOld[0].pos), i));
+      }
+
+      std::sort(distances.begin(), distances.end());
    }
 
    /*
@@ -1053,6 +1251,7 @@ namespace bigBang
             {
                if      (p.isBlackHole) drawBlackHole(copy, radius, ringRadius, brightness() * glow);
                else if (isLuminous(p)) drawStar(copy, radius, ringRadius, brightness());
+               else if (galaxy       ) drawStarGroup(copy, radius, brightness());
                else                    drawBall(copy, radius, brightness());
             }
          }
@@ -1131,7 +1330,8 @@ namespace bigBang
          maxSpeed = std::max(maxSpeed, magnitude(pVectorOld[i].vel));
       }
 
-      const double maxDistance = radiusOfMass(minMass) / 2.0;
+      // In a galaxy there are no collisions to detect, and gravity varies only over long distances.
+      const double maxDistance = (galaxy)? minGravityDistance / 2.0: radiusOfMass(minMass) / 2.0;
 
       const double rate = std::max(maxSpeed / maxDistance, sqrt(maxAcceleration / maxDistance));
 
@@ -1265,7 +1465,8 @@ namespace bigBang
                           y         = ys[i],
                           m         = ms[i],
                           r         = rs[i],
-                          g         = G;
+                          g         = G,
+                          least     = minGravityDistance;
 
       #pragma omp simd
       for (int j = 0; j < n; ++j)
@@ -1294,7 +1495,8 @@ namespace bigBang
       for (int j = 0; j < n; ++j)
       {
          const double d           = sqrt(dx[j] * dx[j] + dy[j] * dy[j]),
-                      minDistance = r + rs[j],
+                      touching    = r + rs[j],
+                      minDistance = (touching < least)? least: touching,
                       limited     = (d < minDistance)? minDistance: d,
                       divisor     = limited * limited * d;
 
@@ -1436,8 +1638,18 @@ namespace bigBang
          }
       }
 
-      maxAcceleration = 0.0;
+      if (galaxy)
+      {
+         for (int i = 0; i < n; ++i)
+         {
+            const rec2vector &pos = pVectorOld[i].pos;
+            const double      d   = magnitude(pos);
 
+            if (d > 0.0) forces[i] -= pos * (pVectorOld[i].mass * haloPull(d) / d);
+         }
+      }
+
+      maxAcceleration = 0.0;
 
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
       {
@@ -1481,7 +1693,7 @@ namespace bigBang
       }
 
       // If accretion is true, particles that would rest against each other instead overlap.
-      if (!accretion) supportTouchingParticles(timeStep);
+      if (!accretion && !galaxy) supportTouchingParticles(timeStep);
 
       // Set new positions.
       for (unsigned int i = 0; i < pVectorOld.size(); ++i)
@@ -1506,13 +1718,7 @@ namespace bigBang
    {
       const particle                                 &sun = pVectorOld[0];
       std::vector<std::pair<double, unsigned int> >   distances;
-
-      for (unsigned int i = 1; i < pVectorOld.size(); ++i)
-      {
-         distances.push_back(std::make_pair(magnitude(pVectorOld[i].pos - sun.pos), i));
-      }
-
-      std::sort(distances.begin(), distances.end());
+      sortByDistance(distances);
 
       const rec2vector sunVel     = pVectorNew[0].vel;
       double           innerMass  = sun.mass; // Total mass as close or closer to the centre.
@@ -1533,7 +1739,7 @@ namespace bigBang
          // The mass of the particle itself also affects its speed in a circular orbit, so must be
          // included, or orbits would slowly shrink.
          const rec2vector d      = p.pos - sun.pos + (pVectorNew[i].vel - sunVel) * (0.5 * timeStep),
-                          gasVel = sunVel + rec2vector(-d.y, d.x) * (sqrt(G * innerMass / r) / r);
+                          gasVel = sunVel + rec2vector(-d.y, d.x) * (orbitalSpeed(r, innerMass) / r);
 
          // The relative velocity decreases exponentially with time.
          const double     area     = (p.radius * p.radius) / (unitRadius * unitRadius),
@@ -2641,6 +2847,8 @@ namespace bigBang
     */
    void universe::resolveCollisions(void)
    {
+      if (galaxy) return; // Stars are so far apart that they almost never collide.
+
       const int maxPasses = 20;
 
       updateClosePairs();

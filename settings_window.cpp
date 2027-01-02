@@ -295,6 +295,7 @@ namespace
             return TRUE;
 
           case FIRST_CONTROL + WRAP_EDGES:
+          case FIRST_CONTROL + GALAXY:
           case FIRST_CONTROL + RANDOMIZE:
             enableControls(window);
             return TRUE;

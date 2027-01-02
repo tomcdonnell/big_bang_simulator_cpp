@@ -36,6 +36,7 @@ namespace bigBang
       WRAP_EDGES       , // 0.0 = false, 1.0 = true.
       WRAP_GRAVITY     , // 0.0 = false, 1.0 = true.  Has no effect unless WRAP_EDGES is true.
       SHOW_MASSES      , // 0.0 = false, 1.0 = true.  See universe::showMasses.
+      GALAXY           , // 0.0 = false, 1.0 = true.  See universe::galaxy.
       RANDOMIZE        , // 0.0 = false, 1.0 = true.  If true, see chooseRandomSettings().
       N_SETTINGS
    };
