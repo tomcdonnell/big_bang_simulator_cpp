@@ -118,6 +118,12 @@ namespace
          "never disperses.  At a time scale of 100%, one minute passes every second."
       },
       {
+         2, GALAXY, "Galaxy",
+         "Each particle stands for many stars, so particles do not collide.  They begin as a "
+         "rotating disc, in a halo of dark matter, and form spiral arms.  Best with "
+         "1500 or more particles."
+      },
+      {
          3, SPEED_PERCENT, "Time scale",
          "Rate at which simulated time passes.  At 100%, one minute is simulated every second.  "
          "Changes only how quickly events are shown, not the physics."

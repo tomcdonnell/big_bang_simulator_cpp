@@ -21,7 +21,7 @@ STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSM
 CAPTION "Big Bang Simulator Settings"
 FONT 8, "MS Shell Dlg"
 BEGIN
-   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 18, 10, 237, 460, 10
+   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 19, 10, 237, 460, 10
    LTEXT   "Each simulation is of a random type (eg. a solar system).  Only the settings on the "
            "Display tab are used.",
            -1, 22, 248, 448, 9
@@ -142,6 +142,12 @@ BEGIN
    LTEXT   "Simulated time in which the gas drag halves, as the gas disperses.  0 means that it "
            "never disperses.  At a time scale of 100%, one minute passes every second.",
            -1, 107, 149, 347, 17
+
+   AUTOCHECKBOX "Ga&laxy", FIRST_CONTROL + 18, 8, 174, 446, 10
+   LTEXT   "Each particle stands for many stars, so particles do not collide.  They begin as a "
+           "rotating disc, in a halo of dark matter, and form spiral arms.  Best with "
+           "1500 or more particles.",
+           -1, 20, 186, 434, 17
 END
 
 DISPLAY_PAGE DIALOGEX 0, 0, 462, 206

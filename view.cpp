@@ -81,11 +81,17 @@ namespace bigBang
 
       if (s[RANDOMIZE] != 0.0) chooseRandomSettings(settings);
 
+      // All the particles of a galaxy have the same mass, since heavy ones would disturb its arms.
+      const bool   galaxy      = (s[GALAXY] != 0.0);
+      const double minMass     = (galaxy)? 1.0: s[MIN_MASS],
+                   maxMass     = (galaxy)? 1.0: s[MAX_MASS],
+                   centralMass = (galaxy)? universe::galaxyCentralMass(): s[CENTRAL_MASS];
+
       // Make the total gravity independent of the total mass (on average, since masses are random).
-      const double averageMass = universe::averageMass(s[MIN_MASS], s[MAX_MASS]),
+      const double averageMass = universe::averageMass(minMass, maxMass),
                    totalMass   =
-                      (s[CENTRAL_MASS] > 0.0)?
-                      averageMass * (s[N_PARTICLES] - 1.0) * (1.0 + s[CENTRAL_MASS]):
+                      (centralMass > 0.0)?
+                      averageMass * (s[N_PARTICLES] - 1.0) * (1.0 + centralMass):
                       averageMass *  s[N_PARTICLES];
 
       delete U;
@@ -100,15 +106,16 @@ namespace bigBang
          s[WRAP_GRAVITY] != 0.0,
          s[MAX_INITIAL_V],
          s[INITIAL_ROTATION] / 100.0,
-         s[CENTRAL_MASS],
+         centralMass,
          s[ACCRETION] != 0.0,
          s[REFRESH_PERIOD],
          s[GAS_DRAG] / 1000.0,
          s[GAS_HALF_LIFE] * 60.0,
-         s[MIN_MASS],
-         s[MAX_MASS],
+         minMass,
+         maxMass,
          s[STELLAR_EVOLUTION] != 0.0,
-         s[SHOW_MASSES] != 0.0
+         s[SHOW_MASSES] != 0.0,
+         galaxy
       );
    }
 

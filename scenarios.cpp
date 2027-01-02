@@ -43,7 +43,8 @@ namespace
              gravity    ,
              reboundCoeff;
       bool   accretion,
-             wrapEdges; // If true, gravity also acts from all periodic images.
+             wrapEdges, // If true, gravity also acts from all periodic images.
+             galaxy;    // If true, only nParticles and gravity have an effect.
    };
 
    const scenario scenarios[] =
@@ -60,7 +61,8 @@ namespace
          {8, 20},      // Gravitational constant  : medium to strong, so that orbits are fast.
          {0.0, 0.5},   // Restitution             : low, so that fast impacts lose energy.
          true,         // Accretion               : yes, as planets form by merging.
-         false         // Periodic boundaries     : no, as orbits need a single centre.
+         false,        // Periodic boundaries     : no, as orbits need a single centre.
+         false         // Galaxy                  : no.
       },
       // Rotating cloud: spinning clumps orbit each other and collide.
       {
@@ -74,7 +76,8 @@ namespace
          {3, 10},      // Gravitational constant  : weak to medium, so that collapse is gradual.
          {0.0, 0.6},   // Restitution             : low to medium, so that clumps can form.
          false,        // Accretion               : no, so that clumps are made of many particles.
-         false         // Periodic boundaries     : no, as they would prevent rotation.
+         false,        // Periodic boundaries     : no, as they would prevent rotation.
+         false         // Galaxy                  : no.
       },
       // Cosmic web: clumps grow everywhere, as there is no centre.
       {
@@ -88,7 +91,8 @@ namespace
          {1, 3},       // Gravitational constant  : very weak, so that clumps join slowly.
          {0.0, 0.5},   // Restitution             : low, so that particles stay in clumps.
          false,        // Accretion               : no, so that clumps are made of many particles.
-         true          // Periodic boundaries     : yes, so that there is no centre or edge.
+         true,         // Periodic boundaries     : yes, so that there is no centre or edge.
+         false         // Galaxy                  : no.
       },
       // Cosmic web of equal particles: as above, but clumps are regular, like crystals.
       {
@@ -102,13 +106,29 @@ namespace
          {1, 3},       // Gravitational constant  : very weak, so that clumps join slowly.
          {0.0, 0.5},   // Restitution             : low, so that particles stay in clumps.
          false,        // Accretion               : no, so that clumps are made of many particles.
-         true          // Periodic boundaries     : yes, so that there is no centre or edge.
+         true,         // Periodic boundaries     : yes, so that there is no centre or edge.
+         false         // Galaxy                  : no.
+      },
+      // Spiral galaxy: arms form in a rotating disc of stars.
+      {
+         {1500, 2500}, // Number of particles     : many, as arms are hard to see with few.
+         {1, 1},       // Max particle mass (kg)  : not used, as all the particles are the same.
+         {0, 0},       // Max initial velocity    : not used.
+         {0, 0},       // Initial angular velocity: not used, as galaxies have their own.
+         {0, 0},       // Central body mass       : not used, as for the above.
+         {0, 0},       // Gas drag (g/s)          : not used, as for the above.
+         {0, 0},       // Gas half-life (min)     : not used.
+         {1.0, 2.5},   // Gravitational constant  : very weak, so that arms last for minutes.
+         {0, 0},       // Restitution             : not used, as stars do not collide.
+         false,        // Accretion               : not used, as for the above.
+         false,        // Periodic boundaries     : not used.
+         true          // Galaxy                  : yes.
       }
    };
 
    const int nScenarios = sizeof(scenarios) / sizeof(scenarios[0]);
 
-   // Fraction of universes, of every type, that have stellar evolution.
+   // Fraction of universes, of every type except galaxies, that have stellar evolution.
    const double evolutionProbability = 0.75;
 
    int chooseScenario(void);
@@ -142,6 +162,7 @@ namespace bigBang
       settings[STELLAR_EVOLUTION] = (random(0.0, 1.0) < evolutionProbability)? 1.0: 0.0;
       settings[WRAP_EDGES       ] = (s.wrapEdges)? 1.0: 0.0;
       settings[WRAP_GRAVITY     ] = (s.wrapEdges)? 1.0: 0.0;
+      settings[GALAXY           ] = (s.galaxy)? 1.0: 0.0;
    }
 }
 
