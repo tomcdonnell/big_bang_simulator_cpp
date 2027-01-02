@@ -78,6 +78,31 @@ namespace bigBang
    };
 
    /*
+    * The part of a particle needed by findClosePairs(), which sorts them from left to right.
+    */
+   class sweepItem
+   {
+    public:
+      rec2vector   pos;
+      double       radius,  // (m)
+                   sortedX; // (m) The x coordinate, wrapped if necessary to be inside the window.
+      unsigned int index;   // Index of the particle.
+
+      bool operator<(const sweepItem &item) const {return sortedX < item.sortedX;}
+   };
+
+   /*
+    * The part of a particle needed to detect overlaps.  Used by resolveCollisions().
+    */
+   class outline
+   {
+    public:
+      rec2vector pos;
+      double     radius;   // (m)
+      int        lastMove; // The pass in which it was last moved, or -1 if it has not been.
+   };
+
+   /*
     * Two particles that are touching, or very nearly so.
     */
    class contact
@@ -190,9 +215,12 @@ namespace bigBang
 
       inline void                     wrap(rec2vector &) const;
       inline rec2vector       displacement(const particle &, const particle &) const;
+      inline rec2vector       displacement(const rec2vector &, const rec2vector &) const;
       inline rec2vector             gravForce(const rec2vector &displacement, double massProduct,
                                                   double minDistance) const;
       inline bool       detectParticleOverlap(const particle &, const particle &);
+      inline bool             outlinesOverlap(const outline &, const outline &) const;
+      static inline bool         isCloserThan(double distance, const rec2vector &);
 
       int  nSubStepsNeeded(double timeStep);
       void findGravity(int i, gravityData &) const;
@@ -383,7 +411,15 @@ namespace bigBang
     */
    inline rec2vector universe::displacement(const particle &p1, const particle &p2) const
    {
-      rec2vector d = p2.pos - p1.pos;
+      return displacement(p1.pos, p2.pos);
+   }
+
+   /*
+    * As above, given only the positions of the particles.
+    */
+   inline rec2vector universe::displacement(const rec2vector &pos1, const rec2vector &pos2) const
+   {
+      rec2vector d = pos2 - pos1;
 
       if (wrapEdges)
       {
@@ -425,10 +461,24 @@ namespace bigBang
     */
    inline bool universe::detectParticleOverlap(const particle &p1, const particle &p2)
    {
-      const double     minDistance = p1.radius + p2.radius;
-      const rec2vector d           = displacement(p1, p2);
+      return isCloserThan(p1.radius + p2.radius, displacement(p1.pos, p2.pos));
+   }
 
-      return fabs(d.x) < minDistance && fabs(d.y) < minDistance && magnitude(d) < minDistance;
+   /*
+    * As above, given only the outlines of the particles.
+    */
+   inline bool universe::outlinesOverlap(const outline &o1, const outline &o2) const
+   {
+      return isCloserThan(o1.radius + o2.radius, displacement(o1.pos, o2.pos));
+   }
+
+   /*
+    * Return true if the length of displacement d is less than distance.
+    */
+   inline bool universe::isCloserThan(double distance, const rec2vector &d)
+   {
+      // Calculate the exact length only if it is not clearly too great, as square roots are slow.
+      return d.x * d.x + d.y * d.y < 1.000001 * distance * distance && magnitude(d) < distance;
    }
 }
 
