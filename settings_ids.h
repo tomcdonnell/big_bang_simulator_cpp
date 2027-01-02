@@ -16,13 +16,18 @@
 
 // The page for each tab, numbered consecutively in the order of the tabs.
 #define FIRST_PAGE      20
-#define PARTICLES_PAGE  20
-#define PHYSICS_PAGE    21
-#define STARS_PAGE      22
-#define DISPLAY_PAGE    23
+#define SCENARIOS_PAGE  20
+#define PARTICLES_PAGE  21
+#define PHYSICS_PAGE    22
+#define STARS_PAGE      23
+#define DISPLAY_PAGE    24
 
 #define FIRST_CONTROL   100 // One slider or checkbox for each setting, numbered consecutively.
 #define FIRST_VALUE     200 // One value to display for each slider   , numbered consecutively.
+
+// One radio button and one explanation for each scenario, and then for 'Custom'.
+#define FIRST_SCENARIO             300
+#define FIRST_SCENARIO_EXPLANATION 320
 
 #endif
 

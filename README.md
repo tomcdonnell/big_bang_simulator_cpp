@@ -53,8 +53,9 @@ In Windows, the settings can be changed by clicking *Settings* in the Windows sc
 
 The settings apply to both the screensaver and the ordinary program, from the next time each is started.  Ubuntu saves them in `~/.config/big-bang-simulator.conf`.
 
-They are grouped under four tabs:
+They are grouped under five tabs:
 
+- *Scenarios*: selecting one sets values in the other tabs (except *Display*), which can then be changed.  *Custom* is selected automatically when the values do not match any of the others.
 - *Particles*: number, mass, radius, initial velocity and initial angular velocity.
 - *Physics*: gravity, collisions, merging and boundary conditions.
 - *Stars*: stellar evolution, the central body and the gas around it, and galaxies.
@@ -82,7 +83,7 @@ All the sliders except *Number of particles* can select values between whole num
 | *Periodic boundary conditions* | Opposite edges of the window are joined, so that a particle leaving through one edge returns through the opposite edge.  Gravity and collisions act by the shortest path between particles, across the edges or not. |
 | *Gravity from all periodic images* | Gravity acts by every path across the edges instead of only the shortest, as if the window were surrounded by endless copies (images) of itself.  Available only if *Periodic boundary conditions* is selected. |
 | *Show the masses of planets, stars and black holes* | Each black hole (including the central body), and each other particle with a mass of 20 kg or more, displays its mass in kg, if it is large enough to hold the number.  Masses of 1000 kg or more are shortened with the suffixes k (thousand), M (million) and G (billion), so 89k means 89,000 kg. |
-| *Randomize settings on each restart* | Each new universe is of a random type, never the same as the last: a solar system, a rotating cloud, a cosmic web, a cosmic web of equal particles, or a spiral galaxy.  Its settings are random, within ranges that suit that type (see `scenarios.cpp`).  *Stellar evolution* is on in three out of four (except galaxies), at random.  The other settings are kept but not used, except the *Time scale*, *Refresh period* and *Show the masses of planets, stars and black holes*. |
+| *Randomize settings on each restart* | Each restart chooses one of the scenarios on the *Scenarios* tab at random, never the same one twice in a row.  Instead of the typical values that the tab selects, its settings are random, within ranges that suit that scenario (see `scenarios.cpp`).  *Stellar evolution* is on in three out of four (except galaxies), at random.  The other settings are kept but not used, except the *Time scale*, *Refresh period* and *Show the masses of planets, stars and black holes*. |
 
 Each run starts differently.  Unless *Periodic boundary conditions* is selected, particles may leave the window, and still attract and collide with the others while outside it.  Once all the visible particles have settled into one clump, or merged into one particle (or after the *Refresh period*), the universe fades out and a new one begins.
 
