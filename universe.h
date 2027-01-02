@@ -182,7 +182,7 @@ namespace bigBang
          const double _initialRotation   =  0.0  ,
          const double _centralMass       =  0.0  ,
          const bool   _accretion         = false ,
-         const double _refreshPeriod     = 60.0  ,
+         const double _refreshPeriod     =  5.0  ,
          const double _gasDrag           =  0.0  ,
          const double _gasHalfLife       =  0.0  ,
          const double _minMass           =  1.0  ,
