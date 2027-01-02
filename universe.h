@@ -115,6 +115,48 @@ namespace bigBang
    };
 
    /*
+    * A contact, with the other data needed by adjustPushes().
+    */
+   class support
+   {
+    public:
+      unsigned int i, j;             // Indices of the velocities of the particles.
+      rec2vector   unit;             // These are as in class contact.
+      double       maxApproachSpeed,
+                   push,
+                   inverseMass1,     // (1/kg)
+                   inverseMass2,
+                   effectiveMass;    // (kg) Push / change in relative velocity.
+      unsigned int contactIndex;
+   };
+
+   /*
+    * The contacts of a clump of touching particles.  Used by adjustPushes().
+    */
+   class supportClump
+   {
+    public:
+      supportClump(void):
+         firstParticle(0), nParticles(0), firstSupport(0), nContacts(0), nPasses(0),
+         isConsistent(false), isSteady(false)
+      {}
+
+      unsigned int firstParticle, // Index of the first particle.
+                   nParticles,
+                   firstSupport,  // Index of the first contact.
+                   nContacts;
+      int          nPasses;       // Number made so far.
+      bool         isConsistent,  // True if the last pass made no significant change.
+                   isSteady;      // True if it made no change at all, so neither would any other.
+
+      // The largest is first.
+      bool operator<(const supportClump &c) const
+      {
+         return nContacts > c.nContacts;
+      }
+   };
+
+   /*
     *
     */
    class universe
@@ -272,6 +314,20 @@ namespace bigBang
       void updateFlashes(double timeStep);
 
       void supportTouchingParticles(const double &timeStep);
+      void adjustPushes(void);
+      void findSupportClumps
+      (
+         std::vector<support> &, std::vector<supportClump> &, std::vector<unsigned int> &order
+      )
+      const;
+      static void beginSupport
+      (
+         const std::vector<support> &, const supportClump &, std::vector<rec2vector> &velocities
+      );
+      static void makePass
+      (
+         std::vector<support> &, supportClump &, std::vector<rec2vector> &velocities
+      );
       void resolveCollisions(void);
       void collideParticles(particle &, particle &);
 

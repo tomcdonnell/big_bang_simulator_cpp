@@ -126,7 +126,8 @@ namespace
 
    const int
    maxThreads             =   4, // Using more than this gives no further improvement in speed.
-   minParticlesForThreads = 200; // With fewer than this, starting the threads is not worthwhile.
+   minParticlesForThreads = 200, // With fewer than this, starting the threads is not worthwhile.
+   minContactsForThreads  = 400; // As above.
 
    /*
     * Return a random mass between minMass and maxMass, distributed as described at massExponent.
@@ -2233,56 +2234,226 @@ namespace bigBang
 
       contactsTimeStep = timeStep;
 
-      // The passes below take much of the total time, so use compact copies of the data that they
-      // need, and do the divisions beforehand.
-      std::vector<rec2vector> velocities(pVectorNew.size());
-      std::vector<double>     inverseMasses(pVectorNew.size()),
-                              effectiveMasses(contacts.size()); // Push / change in velocity.
+      adjustPushes();
+   }
 
-      for (unsigned int i = 0; i < pVectorNew.size(); ++i)
+   /*
+    * Adjust the pushes of all the contacts, and the velocities in the NEW array, until no particle
+    * approaches another too fast (see supportTouchingParticles()).
+    *
+    * Clumps that are not touching do not affect each other, so they are shared between several
+    * threads.  Each clump is given the same number of passes as if all the contacts had been dealt
+    * with together, so the result does not depend on the number of threads.
+    */
+   void universe::adjustPushes(void)
+   {
+      std::vector<support>      supports;
+      std::vector<supportClump> clumps;
+      std::vector<unsigned int> order; // Index of each particle in velocities.
+
+      findSupportClumps(supports, clumps, order);
+
+      // These are compact copies, in which the particles of each clump are together.
+      std::vector<rec2vector> velocities(pVectorNew.size());
+
+      for (unsigned int i = 0; i < pVectorNew.size(); ++i) velocities[order[i]] = pVectorNew[i].vel;
+
+      const int nClumps   = clumps.size(),
+                maxPasses = 200,
+                nContacts = contacts.size(),
+                nThreads  = (nContacts < minContactsForThreads || nClumps < 2)? 1:
+                            std::min(maxThreads, omp_get_num_procs());
+
+      // First make the passes that each clump needs by itself.
+      #pragma omp parallel for schedule(dynamic) num_threads(nThreads)
+      for (int k = 0; k < nClumps; ++k)
       {
-         velocities[i]    = pVectorNew[i].vel;
-         inverseMasses[i] = 1.0 / pVectorOld[i].mass;
+         supportClump &c = clumps[k];
+
+         beginSupport(supports, c, velocities);
+
+         while (!c.isConsistent && c.nPasses < maxPasses) makePass(supports, c, velocities);
       }
+
+      int nPasses = 0;
+      for (int k = 0; k < nClumps; ++k) nPasses = std::max(nPasses, clumps[k].nPasses);
+
+      // Then make passes until all the clumps have had the same number, and are still consistent.
+      for (bool consistent = false; !consistent; ++nPasses)
+      {
+         #pragma omp parallel for schedule(dynamic) num_threads(nThreads)
+         for (int k = 0; k < nClumps; ++k)
+         {
+            supportClump &c = clumps[k];
+
+            while (!c.isSteady && c.nPasses < nPasses) makePass(supports, c, velocities);
+         }
+
+         consistent = true;
+         for (int k = 0; k < nClumps; ++k) consistent = (consistent && clumps[k].isConsistent);
+
+         if (nPasses >= maxPasses) break;
+      }
+
+      for (unsigned int k = 0; k < supports.size(); ++k)
+      {
+         contacts[supports[k].contactIndex].push = supports[k].push;
+      }
+
+      for (unsigned int i = 0; i < pVectorNew.size(); ++i) pVectorNew[i].vel = velocities[order[i]];
+   }
+
+   /*
+    * Group the contacts into clumps of touching particles, with the largest first so that threads
+    * can share them evenly.  The contacts of each clump are together, in their original order.
+    * Set order[i] to the index of each particle i when they are also grouped by clump.
+    */
+   void universe::findSupportClumps
+   (
+      std::vector<support>      &supports,
+      std::vector<supportClump> &clumps,
+      std::vector<unsigned int> &order
+   )
+   const
+   {
+      const unsigned int nParticles = pVectorNew.size();
+
+      // Find the first particle in the clump of each particle, as in findClumps().
+      std::vector<unsigned int> firsts(nParticles);
+
+      for (unsigned int i = 0; i < nParticles; ++i) firsts[i] = i;
+
+      for (unsigned int k = 0; k < contacts.size(); ++k)
+      {
+         unsigned int i = contacts[k].i,
+                      j = contacts[k].j;
+
+         while (firsts[i] != i) i = firsts[i] = firsts[firsts[i]];
+         while (firsts[j] != j) j = firsts[j] = firsts[firsts[j]];
+
+         firsts[std::max(i, j)] = std::min(i, j);
+      }
+
+      for (unsigned int i = 0; i < nParticles; ++i) firsts[i] = firsts[firsts[i]];
+
+      // Count the contacts and particles in each clump.
+      std::vector<supportClump> counts(nParticles);
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         counts[i].firstParticle = i;
+         ++counts[firsts[i]].nParticles;
+      }
+
+      for (unsigned int k = 0; k < contacts.size(); ++k) ++counts[firsts[contacts[k].i]].nContacts;
+
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         if (counts[i].nContacts > 0) clumps.push_back(counts[i]);
+      }
+
+      std::sort(clumps.begin(), clumps.end());
+
+      // Decide where each clump begins.
+      std::vector<unsigned int> nextSupport(nParticles), // Both are for the clump whose first
+                                nextPlace(nParticles);   // particle is that with the same index.
+      unsigned int nContactsSoFar  = 0,
+                   nParticlesSoFar = 0;
+
+      for (unsigned int k = 0; k < clumps.size(); ++k)
+      {
+         supportClump &c = clumps[k];
+
+         nextSupport[c.firstParticle] = c.firstSupport = nContactsSoFar;
+         nextPlace  [c.firstParticle] = nParticlesSoFar;
+         nContactsSoFar  += c.nContacts;
+         nParticlesSoFar += c.nParticles;
+      }
+
+      order.resize(nParticles);
+
+      // Particles that are not touching any other are last.
+      for (unsigned int i = 0; i < nParticles; ++i)
+      {
+         order[i] = (counts[firsts[i]].nContacts > 0)? nextPlace[firsts[i]]++: nParticlesSoFar++;
+      }
+
+      // Do the divisions beforehand.
+      supports.resize(contacts.size());
 
       for (unsigned int k = 0; k < contacts.size(); ++k)
       {
          const contact &c = contacts[k];
+         support       &s = supports[nextSupport[firsts[c.i]]++];
 
-         velocities[c.i]    -= c.push * inverseMasses[c.i] * c.unit;
-         velocities[c.j]    += c.push * inverseMasses[c.j] * c.unit;
-         effectiveMasses[k]  = 1.0 / (inverseMasses[c.i] + inverseMasses[c.j]);
+         s.i                = order[c.i];
+         s.j                = order[c.j];
+         s.unit             = c.unit;
+         s.maxApproachSpeed = c.maxApproachSpeed;
+         s.push             = c.push;
+         s.inverseMass1     = 1.0 / pVectorOld[c.i].mass;
+         s.inverseMass2     = 1.0 / pVectorOld[c.j].mass;
+         s.effectiveMass    = 1.0 / (s.inverseMass1 + s.inverseMass2);
+         s.contactIndex     = k;
       }
+   }
 
-      const int    maxPasses = 200;
+   /*
+    * Apply the pushes that are the first guess for a clump to the velocities of its particles.
+    */
+   void universe::beginSupport
+   (
+      const std::vector<support> &supports,
+      const supportClump         &clump,
+      std::vector<rec2vector>    &velocities
+   )
+   {
+      for (unsigned int k = 0; k < clump.nContacts; ++k)
+      {
+         const support &s = supports[clump.firstSupport + k];
+
+         velocities[s.i] -= s.push * s.inverseMass1 * s.unit;
+         velocities[s.j] += s.push * s.inverseMass2 * s.unit;
+      }
+   }
+
+   /*
+    * Adjust the push of each contact in a clump once.
+    */
+   void universe::makePass
+   (
+      std::vector<support>    &supports,
+      supportClump            &clump,
+      std::vector<rec2vector> &velocities
+   )
+   {
       const double tolerance = 1e-6; // (m/s)
 
-      for (int pass = 0; pass < maxPasses; ++pass)
+      bool consistent = true,
+           steady     = true;
+
+      for (unsigned int k = 0; k < clump.nContacts; ++k)
       {
-         bool consistent = true;
+         support      &s       = supports[clump.firstSupport + k];
+         rec2vector   &v1      = velocities[s.i],
+                      &v2      = velocities[s.j];
+         const double  w1      = s.inverseMass1,
+                       w2      = s.inverseMass2,
+                       excess  = vectDotProduct(v1 - v2, s.unit) - s.maxApproachSpeed,
+                       newPush = std::max(0.0, s.push + excess * s.effectiveMass),
+                       change  = newPush - s.push;
 
-         for (unsigned int k = 0; k < contacts.size(); ++k)
-         {
-            contact      &c       = contacts[k];
-            rec2vector   &v1      = velocities[c.i],
-                         &v2      = velocities[c.j];
-            const double  w1      = inverseMasses[c.i],
-                          w2      = inverseMasses[c.j],
-                          excess  = vectDotProduct(v1 - v2, c.unit) - c.maxApproachSpeed,
-                          newPush = std::max(0.0, c.push + excess * effectiveMasses[k]),
-                          change  = newPush - c.push;
+         v1     -= change * w1 * s.unit;
+         v2     += change * w2 * s.unit;
+         s.push  = newPush;
 
-            v1     -= change * w1 * c.unit;
-            v2     += change * w2 * c.unit;
-            c.push  = newPush;
-
-            if (fabs(change) * std::max(w1, w2) > tolerance) consistent = false;
-         }
-
-         if (consistent) break;
+         if (change != 0.0) steady = false;
+         if (fabs(change) * std::max(w1, w2) > tolerance) consistent = false;
       }
 
-      for (unsigned int i = 0; i < pVectorNew.size(); ++i) pVectorNew[i].vel = velocities[i];
+      clump.isConsistent = consistent;
+      clump.isSteady     = steady;
+      ++clump.nPasses;
    }
 
    /*
