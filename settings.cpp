@@ -51,7 +51,7 @@ namespace
 
    const settingInfo infos[N_SETTINGS] =
    {
-      {"Particles"        ,  2, 1000,    1, 1.0 , "%.0f"    }, // Must be a whole number.
+      {"Particles"        ,  2, 5000,    1, 1.0 , "%.0f"    }, // Must be a whole number.
       {"MinMass"          ,  1,   20,   10, 1.0 , "%.1f"    },
       {"MaxMass"          ,  1,   20,   10, 1.0 , "%.1f kg" },
       {"UnitRadius"       ,  1,  100,   10, 1.0 , "%.1f m"  },

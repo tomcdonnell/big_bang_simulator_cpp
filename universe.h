@@ -272,6 +272,12 @@ namespace bigBang
       void moveParticles(const double &timeStep);
       void applyGasDrag(double timeStep);
 
+      int  columnOfX(double x) const;
+      bool isFree
+      (
+         const outline &, const std::vector<std::vector<outline> > &columns, double maxRadius
+      )
+      const;
       void setRandomMasses(void);
       void addRotation(void);
       void addOrbitalMotion(void);
@@ -341,14 +347,15 @@ namespace bigBang
       bool   allVisibleInOneClump(void);
       double brightness(void);
 
-      const unsigned int nParticles; // When the universe starts.  The number decreases if there is a
-                                     // central body, or if accretion is true.
+      const unsigned int nParticles; // When the universe starts, if there is room for them all.
+                                     // The number decreases if there is a central body, or if
+                                     // accretion is true.
+
+      double G; // (Nm^2 / kg^2) universal gravitational constant.
+                //   Chosen arbitrarily, but for consistent velocities, needs to be inv-proportional
+                //   to nParticles (fewer particles need stronger gravity).
 
       const double
-      G,                 // (Nm^2 / kg^2) universal gravitational constant.
-                         //   Chosen arbitrarily, but for consistent velocities,
-                         //   needs to be inv-proportional to nParticles
-                         //   (fewer particles need stronger gravity).
       unitRadius    ,    // (m)  Radius of a particle with a mass of 1 kg (see also worldArea in
                          //        "universe.cpp").  All particles have the same density,
                          //        except black holes.
