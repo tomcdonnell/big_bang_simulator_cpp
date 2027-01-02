@@ -2056,7 +2056,7 @@ namespace bigBang
 
    /*
     * Find all the pairs of particles that might touch before any particle has moved far.
-    * This is slow, so the same pairs are used for several time steps if possible.
+    * This takes time, so the same pairs are used for several time steps if possible.
     * Black holes are not included, since they absorb particles instead of holding them apart.
     */
    void universe::findClosePairs(const std::vector<particle> &particles)
@@ -2068,25 +2068,74 @@ namespace bigBang
       closePairs.clear();
       closePairsPos.resize(particles.size());
 
+      // Sort the particles from left to right, so that each need be compared only with those that
+      // are not too far to its right.
+      std::vector<sweepItem> items;
+      items.reserve(particles.size());
+      double maxRadius = 0.0;
+
       for (unsigned int i = 0; i < particles.size(); ++i)
       {
          closePairsPos[i] = particles[i].pos;
 
          if (particles[i].isBlackHole) continue;
 
-         for (unsigned int j = i + 1; j < particles.size(); ++j)
-         {
-            if (particles[j].isBlackHole) continue;
+         sweepItem item;
+         item.pos     = particles[i].pos;
+         item.radius  = particles[i].radius;
+         item.index   = i;
+         item.sortedX = item.pos.x;
 
-            const rec2vector d           = displacement(particles[i], particles[j]);
-            const double     maxDistance = particles[i].radius + particles[j].radius + maxGap;
+         if (wrapEdges)
+         {
+            rec2vector wrapped = item.pos;
+            wrap(wrapped);
+            item.sortedX = wrapped.x;
+         }
+
+         items.push_back(item);
+         maxRadius = std::max(maxRadius, item.radius);
+      }
+
+      std::sort(items.begin(), items.end());
+
+      const unsigned int nItems = items.size();
+
+      for (unsigned int a = 0; a < nItems; ++a)
+      {
+         const sweepItem &item1 = items[a];
+
+         // The addition of 0.001 allows for rounding errors.
+         const double maxX = item1.sortedX + item1.radius + maxRadius + maxGap + 0.001;
+
+         // If wrapEdges is true, continue from the right edge to the left edge.
+         for (unsigned int n = 1; n < nItems; ++n)
+         {
+            const bool       isPastEdge = (a + n >= nItems);
+            const sweepItem &item2      = items[(isPastEdge)? a + n - nItems: a + n];
+
+            if (isPastEdge && !wrapEdges) break;
+            if (item2.sortedX + ((isPastEdge)? 2.0 * halfWorldDim.x: 0.0) > maxX) break;
+
+            const rec2vector d           = displacement(item1.pos, item2.pos);
+            const double     maxDistance = item1.radius + item2.radius + maxGap;
 
             if (d.x * d.x + d.y * d.y < maxDistance * maxDistance)
             {
-               closePairs.push_back(std::make_pair(i, j));
+               closePairs.push_back
+               (
+                  std::make_pair
+                  (
+                     std::min(item1.index, item2.index), std::max(item1.index, item2.index)
+                  )
+               );
             }
          }
       }
+
+      // If wrapEdges is true, two very large particles may be close in both directions.
+      std::sort(closePairs.begin(), closePairs.end());
+      closePairs.erase(std::unique(closePairs.begin(), closePairs.end()), closePairs.end());
    }
 
    /*
@@ -2240,12 +2289,26 @@ namespace bigBang
     * Resolve all overlaps between particles in the NEW array.
     * Separating one pair may push a particle into another, so several passes are made.
     * Any small overlap remaining after the last pass is dealt with in the next time step.
+    *
+    * There are many more close pairs than overlaps, so most of the time is spent finding that pairs
+    * do not overlap.  To save time, a compact copy of the data needed for that is used, and a pair
+    * is checked again only if either particle has moved since, as otherwise the result would be the
+    * same.
     */
    void universe::resolveCollisions(void)
    {
       const int maxPasses = 20;
 
       updateClosePairs();
+
+      std::vector<outline> outlines(pVectorNew.size());
+
+      for (unsigned int i = 0; i < pVectorNew.size(); ++i)
+      {
+         outlines[i].pos      = pVectorNew[i].pos;
+         outlines[i].radius   = pVectorNew[i].radius;
+         outlines[i].lastMove = -1; // So that all pairs are checked in the first pass.
+      }
 
       for (int pass = 0; pass < maxPasses; ++pass)
       {
@@ -2257,10 +2320,18 @@ namespace bigBang
             const unsigned int                          i    = pair.first,
                                                         j    = pair.second;
 
-            if (!detectParticleOverlap(pVectorNew[i], pVectorNew[j]) || canOverlap(i, j)) continue;
+            // Skip the pair if neither has moved since it was checked in the previous pass.
+            if (std::max(outlines[i].lastMove, outlines[j].lastMove) < pass - 1) continue;
+
+            if (!outlinesOverlap(outlines[i], outlines[j]) || canOverlap(i, j)) continue;
 
             collideParticles(pVectorNew[i], pVectorNew[j]);
             overlapFound = true;
+
+            outlines[i].pos      = pVectorNew[i].pos;
+            outlines[j].pos      = pVectorNew[j].pos;
+            outlines[i].lastMove = pass;
+            outlines[j].lastMove = pass;
 
             if (hasMovedFar(i) || hasMovedFar(j))
             {
