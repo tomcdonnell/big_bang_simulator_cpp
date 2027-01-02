@@ -18,6 +18,8 @@
 #include <commctrl.h>
 #include <uxtheme.h>
 
+#include <string>
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -28,8 +30,12 @@ namespace
    using namespace bigBang;
 
    // The names of the tabs, in order.  The page for each is in "settings.rc".
-   const char *const tabNames[] = {"Scenarios", "Particles", "Physics", "Stars", "Display"};
-   const int         nTabs      = sizeof(tabNames) / sizeof(tabNames[0]);
+   const char *const tabNames[] =
+   {
+      "Scenarios", "Particles", "Physics", "Stars", "Galaxy", "Display"
+   };
+
+   const int nTabs = sizeof(tabNames) / sizeof(tabNames[0]);
 
    // The two masses share one slider.
    inline bool isMass(int id) {return id == MIN_MASS || id == MAX_MASS;}
@@ -38,11 +44,12 @@ namespace
    void showSelectedPage(HWND window);
    HWND getControl(HWND window, int controlId);
 
+   int  firstRadioButton(int id);
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
    void getPositions(HWND window, int positions[N_SETTINGS]);
-   void showScenarioNames(HWND window);
+   void showExplanations(HWND window);
    void changeScenario(HWND window, int scenario);
    void updateControls(HWND window);
 
@@ -148,10 +155,39 @@ namespace
    }
 
    /*
+    * Return the id of the first of the setting's radio buttons, or 0 if it has none.  There is one
+    * for each position.
+    */
+   int firstRadioButton(int id)
+   {
+      switch (id)
+      {
+       case GALAXY_TYPE: return FIRST_GALAXY_TYPE;
+       case SCENARIO   : return FIRST_SCENARIO;
+       default         : return 0;
+      }
+   }
+
+   /*
     *
     */
    void setPosition(HWND window, int id, int position)
    {
+      const int firstButton = firstRadioButton(id);
+
+      if (firstButton != 0)
+      {
+         for (int i = 0; i <= maxPosition(id); ++i)
+         {
+            SendMessage
+            (
+               getControl(window, firstButton + i), BM_SETCHECK,
+               (i == position)? BST_CHECKED: BST_UNCHECKED, 0
+            );
+         }
+         return;
+      }
+
       if (settingInfos[id].format == NULL)
       {
          SendMessage
@@ -180,6 +216,24 @@ namespace
     */
    int getPosition(HWND window, int id)
    {
+      const int firstButton = firstRadioButton(id);
+
+      if (firstButton != 0)
+      {
+         int i = 0;
+
+         while
+         (
+            i < maxPosition(id) &&
+            SendMessage(getControl(window, firstButton + i), BM_GETCHECK, 0, 0) != BST_CHECKED
+         )
+         {
+            ++i;
+         }
+
+         return i;
+      }
+
       if (settingInfos[id].format == NULL)
       {
          const HWND checkbox = getControl(window, FIRST_CONTROL + id);
@@ -235,11 +289,10 @@ namespace
    /*
     *
     */
-   void showScenarioNames(HWND window)
+   void showExplanations(HWND window)
    {
       for (int i = 0; i <= nScenarios(); ++i)
       {
-         SetWindowTextA(getControl(window, FIRST_SCENARIO + i), scenarioName(i));
          SetWindowTextA
          (
             getControl(window, FIRST_SCENARIO_EXPLANATION + i), scenarioExplanation(i)
@@ -263,8 +316,8 @@ namespace
    }
 
    /*
-    * Select the scenario that matches the settings, and prevent settings from being changed if they
-    * have no effect.
+    * Show which scenario the settings are based on and whether they have been changed since, and
+    * prevent settings from being changed if they have no effect.
     */
    void updateControls(HWND window)
    {
@@ -272,6 +325,8 @@ namespace
       getPositions(window, positions);
 
       const int scenario = findScenario(positions);
+
+      setPosition(window, SCENARIO, scenario);
 
       for (int i = 0; i <= nScenarios(); ++i)
       {
@@ -281,7 +336,14 @@ namespace
          const bool enabled =
             (positions[RANDOMIZE] == 0 && (i < nScenarios() || i == scenario));
 
-         SendMessage(button, BM_SETCHECK, (i == scenario)? BST_CHECKED: BST_UNCHECKED, 0);
+         std::string name = scenarioName(i);
+
+         if (i == scenario && i < nScenarios() && !matchesScenario(i, positions))
+         {
+            name += " (changed)";
+         }
+
+         SetWindowTextA(button, name.c_str());
          EnableWindow(button, enabled);
       }
 
@@ -292,6 +354,14 @@ namespace
          // Some settings have no control or value of their own, in which case nothing happens.
          EnableWindow(getControl(window, FIRST_CONTROL + id), enabled);
          EnableWindow(getControl(window, FIRST_VALUE   + id), enabled);
+      }
+
+      for (int i = 0; i <= maxPosition(GALAXY_TYPE); ++i)
+      {
+         EnableWindow
+         (
+            getControl(window, FIRST_GALAXY_TYPE + i), settingHasEffect(GALAXY_TYPE, positions)
+         );
       }
    }
 
@@ -304,7 +374,7 @@ namespace
       {
        case WM_INITDIALOG:
          createPages(window);
-         showScenarioNames(window);
+         showExplanations(window);
 
          for (int id = 0; id < N_SETTINGS; ++id)
          {
@@ -351,6 +421,16 @@ namespace
          )
          {
             changeScenario(window, LOWORD(wParam) - FIRST_SCENARIO);
+            return TRUE;
+         }
+
+         if
+         (
+            LOWORD(wParam) >= FIRST_GALAXY_TYPE &&
+            LOWORD(wParam) <= FIRST_GALAXY_TYPE + maxPosition(GALAXY_TYPE)
+         )
+         {
+            updateControls(window);
             return TRUE;
          }
 

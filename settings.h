@@ -15,7 +15,8 @@ namespace bigBang
 {
    // The order must match that of the table in "settings.cpp", and of the controls in
    // "settings.rc".
-   // (There is no control for MAX_MASS, since that for MIN_MASS sets both.)
+   // (There is no control for MAX_MASS, since that for MIN_MASS sets both.  GALAXY_TYPE and
+   // SCENARIO each have a group of radio buttons.)
    enum settingId
    {
       N_PARTICLES      ,
@@ -37,7 +38,10 @@ namespace bigBang
       WRAP_GRAVITY     , // 0.0 = false, 1.0 = true.  Has no effect unless WRAP_EDGES is true.
       SHOW_MASSES      , // 0.0 = false, 1.0 = true.  See universe::showMasses.
       GALAXY           , // 0.0 = false, 1.0 = true.  See universe::galaxy.
+      GALAXY_TYPE      , // 0 to 3.  See universe::galaxyType.
       RANDOMIZE        , // 0.0 = false, 1.0 = true.  If true, see chooseRandomSettings().
+      SCENARIO         , // The one last selected (see "scenarios.h").  Affects only what the
+                         //   settings window displays.
       N_SETTINGS
    };
 

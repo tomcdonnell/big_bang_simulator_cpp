@@ -66,7 +66,9 @@ namespace bigBang
       {"WrapGravity"      ,  0,    1,    1, 1.0 , NULL      },
       {"ShowMasses"       ,  0,    1,    1, 1.0 , NULL      },
       {"Galaxy"           ,  0,    1,    1, 1.0 , NULL      },
-      {"Randomize"        ,  0,    1,    1, 1.0 , NULL      }
+      {"GalaxyType"       ,  0,    3,    1, 1.0 , "%.0f"    }, // Must be a whole number.
+      {"Randomize"        ,  0,    1,    1, 1.0 , NULL      },
+      {"Scenario"         ,  0,    5,    1, 1.0 , "%.0f"    }  // 5 is nScenarios().
    };
 }
 
@@ -155,10 +157,12 @@ namespace bigBang
        case REFRESH_PERIOD  :
        case SHOW_MASSES     :
        case RANDOMIZE       : return true;
+       case SCENARIO        :
        case N_PARTICLES     :
        case UNIT_RADIUS     :
        case GRAVITY         :
        case GALAXY          : return !randomize;
+       case GALAXY_TYPE     : return !randomize &&  galaxy;
        case WRAP_GRAVITY    : return !randomize && !galaxy &&  wrapEdges;
        case INITIAL_ROTATION: return !randomize && !galaxy && !wrapEdges;
        case GAS_DRAG        : return !randomize && !galaxy &&  gasOrbits;
@@ -200,7 +204,9 @@ namespace
        case WRAP_GRAVITY     : return U.getWrapGravity();
        case SHOW_MASSES      : return U.getShowMasses();
        case GALAXY           : return U.getGalaxy();
+       case GALAXY_TYPE      : return U.getGalaxyType();
        case SPEED_PERCENT    : return 100.0;
+       case SCENARIO         : return settingInfos[id].maxValue; // None has been selected.
        default             : return 0.0; // RANDOMIZE
       }
    }

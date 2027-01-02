@@ -115,7 +115,8 @@ namespace bigBang
          maxMass,
          s[STELLAR_EVOLUTION] != 0.0,
          s[SHOW_MASSES] != 0.0,
-         galaxy
+         galaxy,
+         (int)s[GALAXY_TYPE]
       );
    }
 

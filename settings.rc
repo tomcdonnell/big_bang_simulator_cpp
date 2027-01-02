@@ -15,20 +15,21 @@
 #define SLIDER_STYLE (TBS_HORZ | TBS_NOTICKS | WS_TABSTOP)
 #define PAGE_STYLE   (DS_SHELLFONT | DS_CONTROL | WS_CHILD)
 
-SETTINGS_WINDOW DIALOGEX 0, 0, 480, 282
+SETTINGS_WINDOW DIALOGEX 0, 0, 480, 290
 STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU |
       WS_CLIPCHILDREN
 CAPTION "Big Bang Simulator Settings"
 FONT 8, "MS Shell Dlg"
 BEGIN
-   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 19, 10, 237, 460, 10
+   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 20, 10, 237, 460, 10
    LTEXT   "Each restart chooses a scenario from the Scenarios tab at random, and varies its "
-           "values.  Only the settings on the Display tab are used.",
-           -1, 22, 248, 448, 9
+           "values.\nYour own settings on the other tabs are kept but not used, except those on "
+           "the Display tab, which always apply.",
+           -1, 22, 248, 448, 17
 
-   PUSHBUTTON    "&Defaults", DEFAULTS_BUTTON,   8, 262, 54, 14
-   DEFPUSHBUTTON "OK"       , IDOK           , 360, 262, 54, 14
-   PUSHBUTTON    "Cancel"   , IDCANCEL       , 418, 262, 54, 14
+   PUSHBUTTON    "&Defaults", DEFAULTS_BUTTON,   8, 270, 54, 14
+   DEFPUSHBUTTON "OK"       , IDOK           , 360, 270, 54, 14
+   PUSHBUTTON    "Cancel"   , IDCANCEL       , 418, 270, 54, 14
 
    // This must be last, since the pages are displayed in front of it.
    CONTROL "", TAB_CONTROL, WC_TABCONTROL, WS_TABSTOP | WS_CLIPSIBLINGS, 7, 6, 466, 226
@@ -40,8 +41,9 @@ SCENARIOS_PAGE DIALOGEX 0, 0, 462, 206
 STYLE PAGE_STYLE
 FONT 8, "MS Shell Dlg"
 BEGIN
-   LTEXT   "Selecting a scenario sets values in the other tabs.  They can then be changed.  The "
-           "settings on the Display tab are not affected.",
+   LTEXT   "Selecting a scenario sets values in the other tabs, which can then be changed.  "
+           "Selecting it again undoes the changes.  The settings on the Display tab are not "
+           "affected.",
            -1, 8, 7, 446, 17
 
    // These must be consecutive, so that Windows treats them as one group.
@@ -167,12 +169,30 @@ BEGIN
    LTEXT   "Simulated time in which the gas drag halves, as the gas disperses.  0 means that it "
            "never disperses.  At a time scale of 100%, one minute passes every second.",
            -1, 107, 149, 347, 17
+END
 
-   AUTOCHECKBOX "Ga&laxy", FIRST_CONTROL + 18, 8, 174, 446, 10
+GALAXY_PAGE DIALOGEX 0, 0, 462, 206
+STYLE PAGE_STYLE
+FONT 8, "MS Shell Dlg"
+BEGIN
+   AUTOCHECKBOX "Ga&laxy", FIRST_CONTROL + 18, 8, 8, 446, 10
    LTEXT   "Each particle stands for many stars, so particles do not collide.  They begin as a "
-           "rotating disc, in a halo of dark matter, and form spiral arms.  Best with "
-           "1500 or more particles.",
-           -1, 20, 186, 434, 17
+           "rotating disc, held together by dark matter.  Gravity makes spiral arms form, dissolve "
+           "and form again.  Best with 1500 or more particles.",
+           -1, 20, 20, 434, 17
+
+   LTEXT   "Type, from the Hubble sequence:", -1, 20, 50, 434, 9
+
+   // These must be consecutive, as for the scenarios.
+   AUTORADIOBUTTON "S0 (lenticular)", FIRST_GALAXY_TYPE + 0, 20, 64, 434, 10, WS_GROUP | WS_TABSTOP
+   AUTORADIOBUTTON "Sa", FIRST_GALAXY_TYPE + 1, 20, 91, 434, 10
+   AUTORADIOBUTTON "Sb", FIRST_GALAXY_TYPE + 2, 20, 118, 434, 10
+   AUTORADIOBUTTON "Sc", FIRST_GALAXY_TYPE + 3, 20, 145, 434, 10
+
+   LTEXT   "A large bulge of old stars, and no gas, so no spiral arms form.", -1, 32, 75, 422, 9
+   LTEXT   "A heavy bulge, and tight spiral arms.", -1, 32, 102, 422, 9
+   LTEXT   "A lighter bulge, and looser arms.", -1, 32, 129, 422, 9
+   LTEXT   "No bulge, and the loosest arms.", -1, 32, 156, 422, 9
 END
 
 DISPLAY_PAGE DIALOGEX 0, 0, 462, 206

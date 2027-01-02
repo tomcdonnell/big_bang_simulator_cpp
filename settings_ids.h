@@ -20,7 +20,8 @@
 #define PARTICLES_PAGE  21
 #define PHYSICS_PAGE    22
 #define STARS_PAGE      23
-#define DISPLAY_PAGE    24
+#define GALAXY_PAGE     24
+#define DISPLAY_PAGE    25
 
 #define FIRST_CONTROL   100 // One slider or checkbox for each setting, numbered consecutively.
 #define FIRST_VALUE     200 // One value to display for each slider   , numbered consecutively.
@@ -28,6 +29,8 @@
 // One radio button and one explanation for each scenario, and then for 'Custom'.
 #define FIRST_SCENARIO             300
 #define FIRST_SCENARIO_EXPLANATION 320
+
+#define FIRST_GALAXY_TYPE 340 // One radio button for each type of galaxy.
 
 #endif
 

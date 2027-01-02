@@ -194,6 +194,7 @@ namespace bigBang
          const bool   _stellarEvolution  = true  ,
          const bool   _showMasses        = false ,
          const bool   _galaxy            = false ,
+         const int    _galaxyType        =  3    ,
          const double _restingSpeed      =  1.0
       )
       :
@@ -213,6 +214,7 @@ namespace bigBang
       stellarEvolution(_stellarEvolution && !_galaxy),
       showMasses(_showMasses)        ,
       galaxy(_galaxy)                ,
+      galaxyType(_galaxyType)        ,
       refreshPeriod(_refreshPeriod)  ,
       gasDrag(_gasDrag)              ,
       gasHalfLife((_galaxy)? 0.0: _gasHalfLife),
@@ -228,7 +230,10 @@ namespace bigBang
       galaxyRadius(0.0)              ,
       haloCoreRadius(0.0)            ,
       haloSpeedSquared(0.0)          ,
-      minGravityDistance(0.0)
+      bulgeCoreRadius(0.0)           ,
+      unseenBulgeMass(0.0)           ,
+      minGravityDistance(0.0)        ,
+      nBulgeParticles(0)
       {}
 
       // Average of the random initial masses given to particles.
@@ -259,6 +264,7 @@ namespace bigBang
       bool getStellarEvolution(void)     const {return stellarEvolution;}
       bool       getShowMasses(void)     const {return showMasses    ;}
       bool       getGalaxy(void)         const {return galaxy        ;}
+      int        getGalaxyType(void)     const {return galaxyType    ;}
       double     getRefreshPeriod(void)  const {return refreshPeriod ;}
       double     getGasDrag(void)        const {return gasDrag       ;}
       double     getGasHalfLife(void)    const {return gasHalfLife   ;}
@@ -297,11 +303,13 @@ namespace bigBang
       void addOrbitalMotion(void);
       void findCopiesForces(void);
 
-      void       createHalo(double discMass);
-      rec2vector randomGalaxyPosition(void) const;
-      colour     randomGalaxyColour(const rec2vector &pos) const;
+      void       createHalo(double visibleMass);
+      bool       isInBulge(unsigned int i) const {return i >= 1 && i <= nBulgeParticles;}
+      rec2vector randomGalaxyPosition(bool inBulge) const;
+      colour     randomGalaxyColour(const rec2vector &pos, bool inBulge) const;
       void       addGalaxyRotation(void);
-      double     haloPull(double distance) const;
+      void       addBulgeMotion(const std::vector<std::pair<double, unsigned int> > &distances);
+      double     unseenPull(double distance) const;
       double     orbitalSpeed(double distance, double innerMass) const;
       void       sortByDistance(std::vector<std::pair<double, unsigned int> > &distances) const;
 
@@ -414,6 +422,7 @@ namespace bigBang
                          // through each other, and they begin as a rotating disc inside a halo of
                          // dark matter (see createHalo()).  Takes the place of the settings that
                          // would conflict with this.
+      const int  galaxyType; // 0 to 3, for S0, Sa, Sb and Sc.  See galaxyTypes[] in "universe.cpp".
 
       const double refreshPeriod; // (minutes, real time) Time after which to start a new universe,
                                   // even if the visible particles have not settled into one clump.
@@ -473,10 +482,14 @@ namespace bigBang
 
       // These are 0.0 unless galaxy is true (see createHalo()).
       double galaxyRadius,       // (m) Greatest initial distance of a particle from the centre.
-             haloCoreRadius,     // (m) Most of the increase in haloPull() is within this distance.
+             haloCoreRadius,     // (m) Most of the increase in the halo's pull is within this.
              haloSpeedSquared,   // (m^2/s^2) For orbits far from the centre, due to the halo alone.
+             bulgeCoreRadius,    // (m) As for haloCoreRadius.
+             unseenBulgeMass,    // (kg) Mass of the part of the bulge that has no particles.
              minGravityDistance; // (m) Gravity between particles closer than this is as if they were
                                  //   this far apart, since each is a group of stars, not a point.
+
+      unsigned int nBulgeParticles; // These follow the central black hole in the arrays.
    };
 }
 

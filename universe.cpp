@@ -118,12 +118,37 @@ namespace
    haloCoreSize       = 0.19, // See universe::haloCoreRadius.
    starGroupSize      = 0.095, // See universe::minGravityDistance.  If this is too small, the arms
                               // break up into clumps.
-   haloMass           = 3.0,  // Mass of the halo inside the radius of the disc / mass of the disc.
-   discStability      = 1.2,  // Toomre's Q.  Below 1, gravity breaks the disc into clumps.  If this
-                              // is much greater, the random motion of the stars prevents arms.
-   dragPerTurn        = 0.7;  // Fraction (approximately) of its random motion that a particle with a
-                              // mass of 1 kg loses to gas drag in each turn of the disc.  Without
-                              // this arms soon fade, and if it is too great they become clumps.
+   bulgeScaleLength   = 0.10, // Radius that contains half of the particles of the bulge.
+   bulgeHoleRadius    = 0.03, // As for discHoleRadius.
+   bulgeRadius        = 0.40, // No particles of the bulge begin further than this from the centre.
+   bulgeCoreSize      = 0.08; // See universe::bulgeCoreRadius.
+
+   // The masses are multiples of that of the disc.
+   struct galaxyInfo
+   {
+      double bulgeMass,       // Of the particles of the bulge, a round swarm of stars.
+             unseenBulgeMass, // The rest of the bulge.  Like the halo, this has no particles,
+                              //   as too few would be left for the disc.
+             haloMass,        // Only that inside the radius of the disc.
+             discStability,   // Toomre's Q.  Below 1, gravity breaks the disc into clumps.  If this
+                              //   is much greater, the random motion of the stars prevents arms.
+             dragPerTurn;     // Fraction (approximately) of its random motion that a particle
+                              //   with a mass of 1 kg loses to gas drag in each turn of the disc.
+                              //   Without this arms soon fade, and if it is too great they become
+                              //   clumps.
+   };
+
+   // Some of the types in the Hubble sequence.  The more the mass is concentrated at the centre,
+   // the more the inner disc outpaces the outer disc as they turn, and so the tighter the arms.
+   // That is why all the unseen mass of an Sa galaxy is in its bulge.  Its arms tilt at about 20
+   // degrees from a circle, those of Sb at 30, and those of Sc at 35.
+   const galaxyInfo galaxyTypes[] =
+   {
+      {0.3, 1.0, 3.0, 2.2, 0.0}, // S0 (lenticular).  No gas, so no arms.
+      {0.2, 6.0, 0.0, 1.5, 1.0}, // Sa.
+      {0.2, 0.8, 3.0, 1.2, 0.7}, // Sb.
+      {0.0, 0.0, 3.0, 1.2, 0.7}  // Sc.  No bulge.
+   };
 
    // These are used when creating a universe.
    const int maxPlacementAttempts = 500, // For each particle.
@@ -595,7 +620,7 @@ namespace bigBang
          plannedMass += p.mass;
          placed       = isCentral || galaxy;
 
-         if (galaxy && !isCentral) o.pos = randomGalaxyPosition();
+         if (galaxy && !isCentral) o.pos = randomGalaxyPosition(isInBulge(i));
 
          for (int attempt = 0; attempt < maxPlacementAttempts && !placed; ++attempt)
          {
@@ -621,7 +646,7 @@ namespace bigBang
             setColour
             (
                p,
-               (galaxy          )? randomGalaxyColour(p.pos):
+               (galaxy          )? randomGalaxyColour(p.pos, isInBulge(i)):
                (stellarEvolution)? evolvedColour(p, p.mass): colourOfPlanet(p.colourPosition)
             );
          }
@@ -895,35 +920,49 @@ namespace bigBang
    }
 
    /*
-    * Choose the size of the galaxy, and of the halo of dark matter that surrounds it.
+    * Choose the size of the galaxy, and of the halo of dark matter that surrounds it, and how many
+    * of the particles are in its bulge.  The visible mass is that of all those particles.
     *
     * Real galaxies rotate too fast to be held together by the gravity of their stars and gas, so are
     * thought to be inside much heavier halos.  The halo does not rotate with the disc, or change, so
-    * it only adds to the force towards the centre (see haloPull()).  Without it, the gravity of the
-    * disc's own particles would soon break the disc into a few large clumps.
+    * it only adds to the force towards the centre (see unseenPull()).  Without it, or a
+    * heavy bulge, the gravity of the disc's own particles would soon break the disc into a few
+    * large clumps.
     */
-   void universe::createHalo(double discMass)
+   void universe::createHalo(double visibleMass)
    {
-      const double r = galaxySize * std::min(halfWorldDim.x, halfWorldDim.y);
+      const galaxyInfo &type     = galaxyTypes[galaxyType];
+      const double      r        = galaxySize * std::min(halfWorldDim.x, halfWorldDim.y),
+                        discMass = visibleMass / (1.0 + type.bulgeMass);
+
+      // All the particles have the same mass.
+      nBulgeParticles =
+         (unsigned int)((nParticles - 1) * type.bulgeMass / (1.0 + type.bulgeMass) + 0.5);
 
       galaxyRadius       = r;
       haloCoreRadius     = haloCoreSize  * r;
+      bulgeCoreRadius    = bulgeCoreSize * r;
+      unseenBulgeMass    = type.unseenBulgeMass * discMass;
       minGravityDistance = starGroupSize * r;
 
       // Make the pull at the edge of the disc equal to that of a mass of (haloMass * discMass).
       haloSpeedSquared =
-         haloMass * G * discMass * (r * r + haloCoreRadius * haloCoreRadius) / (r * r * r);
+         type.haloMass * G * discMass * (r * r + haloCoreRadius * haloCoreRadius) / (r * r * r);
    }
 
    /*
-    * Return the acceleration (m/s^2) towards the centre due to the halo.  Beyond its core, this is
-    * inversely proportional to distance, so that (as in real galaxies) stars at every distance orbit
-    * at about the same speed.
+    * Return the acceleration (m/s^2) towards the centre due to the halo, and the part of the bulge
+    * that has no particles.  Beyond the halo's core, its pull is inversely proportional to
+    * distance, so that (as in real galaxies) stars at every distance orbit at about the same speed.
+    * That of the bulge is as for a mass that is denser towards its centre (Plummer 1911).
     */
-   double universe::haloPull(double distance) const
+   double universe::unseenPull(double distance) const
    {
+      const double d = distance * distance + bulgeCoreRadius * bulgeCoreRadius;
+
       return
-         haloSpeedSquared * distance / (distance * distance + haloCoreRadius * haloCoreRadius);
+         haloSpeedSquared * distance / (distance * distance + haloCoreRadius * haloCoreRadius) +
+         G * unseenBulgeMass * distance / (d * sqrt(d));
    }
 
    /*
@@ -931,24 +970,38 @@ namespace bigBang
     */
    double universe::orbitalSpeed(double distance, double innerMass) const
    {
-      return sqrt(G * innerMass / distance + haloPull(distance) * distance);
+      return sqrt(G * innerMass / distance + unseenPull(distance) * distance);
    }
 
    /*
-    * Return a random position in the disc, whose density decreases exponentially with distance from
-    * the centre, as for the discs of real galaxies.
+    * Return a random position in the bulge or the disc.  The density of the disc decreases
+    * exponentially with distance from the centre, as for the discs of real galaxies.
     */
-   rec2vector universe::randomGalaxyPosition(void) const
+   rec2vector universe::randomGalaxyPosition(bool inBulge) const
    {
       const double angle = random(0.0, 2.0 * M_PI);
       double       r;
 
-      // The sum of two exponentially distributed distances has the distribution needed.
-      do
+      if (inBulge)
       {
-         r = -discScaleLength * (log(random(1.0e-9, 1.0)) + log(random(1.0e-9, 1.0)));
+         // The density is proportional to pow(r * r + bulgeScaleLength * bulgeScaleLength, -2).
+         do
+         {
+            const double fraction = random(0.0, 1.0); // Of the bulge, that is closer than r.
+
+            r = bulgeScaleLength * sqrt(fraction / (1.0 - fraction));
+         }
+         while (!(r > bulgeHoleRadius && r < bulgeRadius));
       }
-      while (r < discHoleRadius || r > 1.0);
+      else
+      {
+         // The sum of two exponentially distributed distances has the distribution needed.
+         do
+         {
+            r = -discScaleLength * (log(random(1.0e-9, 1.0)) + log(random(1.0e-9, 1.0)));
+         }
+         while (r < discHoleRadius || r > 1.0);
+      }
 
       return rec2vector(cos(angle), sin(angle)) * (r * galaxyRadius);
    }
@@ -956,18 +1009,24 @@ namespace bigBang
    /*
     * Return the colour of a group of stars.  Those near the centre of a galaxy are mostly old, and
     * so are yellow to orange.  Stars form mostly in the outer parts, where the light is mostly from
-    * those that are young and blue.
+    * those that are young and blue.  The stars of the bulge are old, and so are most of those in a
+    * galaxy that has no gas from which to form new ones.
     */
-   colour universe::randomGalaxyColour(const rec2vector &pos) const
+   colour universe::randomGalaxyColour(const rec2vector &pos, bool inBulge) const
    {
-      const double r = magnitude(pos) / galaxyRadius;
+      const bool   hasGas = (galaxyTypes[galaxyType].dragPerTurn > 0.0);
+      const double r      =
+      (
+         (inBulge)? 0.0: magnitude(pos) / galaxyRadius * ((hasGas)? 1.0: 0.5)
+      );
 
       return colourOfStar(0.6 * (1.0 - r) + random(-0.15, 0.15));
    }
 
    /*
-    * Give each particle the velocity of a circular orbit, plus enough random motion to prevent the
-    * disc from immediately breaking into clumps (Toomre 1964).  Also choose the gas drag.
+    * Give each particle of the disc the velocity of a circular orbit, plus enough random motion to
+    * prevent the disc from immediately breaking into clumps (Toomre 1964).  Those of the bulge have
+    * only random motion.  Also choose the gas drag.
     *
     * Nothing here causes spiral arms.  They form because gravity amplifies any part of the disc that
     * is slightly denser than the rest, while the inner parts of the disc overtake the outer.
@@ -976,17 +1035,21 @@ namespace bigBang
    {
       std::vector<std::pair<double, unsigned int> > distances;
       sortByDistance(distances);
+      addBulgeMotion(distances);
 
-      const double scale    = discScaleLength * galaxyRadius,
-                   edge     = 1.0 / discScaleLength,
-                   discMass = pVectorOld[0].mass / centralMass,
+      const galaxyInfo &type = galaxyTypes[galaxyType];
 
-                   // (kg/m^2) What the density would be at the centre.
-                   density  =
+      const double scale       = discScaleLength * galaxyRadius,
+                   edge        = 1.0 / discScaleLength,
+                   visibleMass = pVectorOld[0].mass / centralMass,
+                   discMass    = visibleMass / (1.0 + type.bulgeMass),
+
+                   // (kg/m^2) What the density of the disc would be at the centre.
+                   density     =
                       discMass / (2.0 * M_PI * scale * scale * (1.0 - (1.0 + edge) * exp(-edge)));
 
       double     innerMass = pVectorOld[0].mass,
-                 totalMass = innerMass + discMass,
+                 totalMass = innerMass + visibleMass,
                  turnTime  = 0.0; // (s) Duration of an orbit at half the radius of the disc.
       rec2vector momentum(0.0, 0.0);
 
@@ -1010,21 +1073,77 @@ namespace bigBang
                           spread   = std::min
                           (
                              0.5 * speed,
-                             discStability * 3.36 * G * density * exp(-r / scale) / rate
+                             type.discStability * 3.36 * G * density * exp(-r / scale) / rate
                           );
 
          if (r < 0.5 * galaxyRadius) turnTime = 2.0 * M_PI * r / speed;
 
-         p.vel +=
-            outwards * (spread * randomNormal()) +
-            forwards * (spread * randomNormal() / sqrt(2.0) + speed);
+         if (!isInBulge(distances[k].second))
+         {
+            p.vel +=
+               outwards * (spread * randomNormal()) +
+               forwards * (spread * randomNormal() / sqrt(2.0) + speed);
+         }
 
          momentum += p.mass * p.vel;
       }
 
       for (unsigned int i = 0; i < pVectorOld.size(); ++i) pVectorOld[i].vel -= momentum / totalMass;
 
-      gasDrag = (turnTime > 0.0)? dragPerTurn / turnTime: 0.0;
+      gasDrag = (turnTime > 0.0)? type.dragPerTurn / turnTime: 0.0;
+   }
+
+   /*
+    * Give each particle of the bulge a random velocity, such that random motion alone balances
+    * gravity, as pressure does in a gas (Jeans 1915).
+    */
+   void universe::addBulgeMotion(const std::vector<std::pair<double, unsigned int> > &distances)
+   {
+      const int           n         = distances.size();
+      const double        scale     = bulgeScaleLength * galaxyRadius,
+                          bulgeMass = nBulgeParticles * minMass; // (kg) Of its particles.
+      double              innerMass = pVectorOld[0].mass,
+                          outerR    = bulgeRadius * galaxyRadius,
+                          pressure  = 0.0, // (kg/s^2) Since this is in two dimensions.
+                          energy    = 0.0; // (m^2/s^2) Needed, per kg, to reach the bulge's edge.
+      std::vector<double> pulls(n, 0.0);   // (m/s^2)
+
+      for (int k = 0; k < n; ++k)
+      {
+         const double r = distances[k].first;
+
+         innerMass += pVectorOld[distances[k].second].mass;
+
+         if (r > 0.0) pulls[k] = pow(orbitalSpeed(r, innerMass), 2.0) / r;
+      }
+
+      // The pressure at each distance is the weight of everything outside it.
+      for (int k = n - 1; k >= 0; --k)
+      {
+         const double r = distances[k].first;
+
+         if (r == 0.0 || r >= outerR) continue;
+
+         energy += pulls[k] * (outerR - r);
+         outerR  = r;
+
+         if (!isInBulge(distances[k].second)) continue;
+
+         particle &p = pVectorOld[distances[k].second];
+
+         pressure += p.mass * pulls[k] / (2.0 * M_PI * r);
+
+         // The variance of the velocity in each direction is that for a balance.  The speed has the
+         // distribution that this implies, but without those that would take it out of the bulge.
+         const double d        = r * r + scale * scale,
+                      density  = bulgeMass * scale * scale / (M_PI * d * d), // (kg/m^2)
+                      variance = pressure / density,
+                      fraction = 1.0 - exp(-energy / variance), // That are slow enough.
+                      speed    = sqrt(-2.0 * variance * log(1.0 - random(0.0, fraction))),
+                      angle    = random(0.0, 2.0 * M_PI);
+
+         p.vel += rec2vector(cos(angle), sin(angle)) * speed;
+      }
    }
 
    /*
@@ -1645,7 +1764,7 @@ namespace bigBang
             const rec2vector &pos = pVectorOld[i].pos;
             const double      d   = magnitude(pos);
 
-            if (d > 0.0) forces[i] -= pos * (pVectorOld[i].mass * haloPull(d) / d);
+            if (d > 0.0) forces[i] -= pos * (pVectorOld[i].mass * unseenPull(d) / d);
          }
       }
 
@@ -1734,6 +1853,8 @@ namespace bigBang
 
          innerMass += p.mass;
 
+         if (isInBulge(i)) continue; // The gas of a galaxy is in its disc.
+
          // Find the velocity of a circular orbit.  The NEW velocities are those at the middle of the
          // time step, so the position at that time must be used, or orbits would slowly expand.
          // The mass of the particle itself also affects its speed in a circular orbit, so must be
@@ -1782,6 +1903,8 @@ namespace bigBang
     */
    void universe::mergeParticles(void)
    {
+      if (galaxy) return; // A group of stars is much too large for a black hole to absorb.
+
       std::vector<bool> absorbed(pVectorNew.size(), false),
                         merged(pVectorNew.size(), false);
 
