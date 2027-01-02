@@ -13,127 +13,156 @@
 #include "settings_ids.h"
 
 #define SLIDER_STYLE (TBS_HORZ | TBS_NOTICKS | WS_TABSTOP)
+#define PAGE_STYLE   (DS_SHELLFONT | DS_CONTROL | WS_CHILD)
 
-SETTINGS_WINDOW DIALOGEX 0, 0, 660, 414
-STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+SETTINGS_WINDOW DIALOGEX 0, 0, 480, 282
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU |
+      WS_CLIPCHILDREN
 CAPTION "Big Bang Simulator Settings"
 FONT 8, "MS Shell Dlg"
 BEGIN
-   LTEXT   "&Number of particles"       , -1, 8, 10, 92, 10
-   CONTROL "", FIRST_CONTROL + 0, TRACKBAR_CLASS, SLIDER_STYLE, 102, 8, 512, 14
-   RTEXT   "", FIRST_VALUE + 0, 616, 10, 36, 10
-   LTEXT   "The time needed for the calculations grows with roughly the square of this number.",
-           -1, 107, 22, 545, 9
+   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 18, 10, 237, 460, 10
+   LTEXT   "Each simulation is of a random type (eg. a solar system).  Only the settings on the "
+           "Display tab are used.",
+           -1, 22, 248, 448, 9
 
-   LTEXT   "Pa&rticle mass"             , -1, 8, 33, 92, 10
-   CONTROL "", FIRST_CONTROL + 1, RANGE_SLIDER_CLASS, WS_TABSTOP, 102, 31, 512, 14
-   RTEXT   "", FIRST_VALUE + 1, 612, 33, 40, 10
+   PUSHBUTTON    "&Defaults", DEFAULTS_BUTTON,   8, 262, 54, 14
+   DEFPUSHBUTTON "OK"       , IDOK           , 360, 262, 54, 14
+   PUSHBUTTON    "Cancel"   , IDCANCEL       , 418, 262, 54, 14
+
+   // This must be last, since the pages are displayed in front of it.
+   CONTROL "", TAB_CONTROL, WC_TABCONTROL, WS_TABSTOP | WS_CLIPSIBLINGS, 7, 6, 466, 226
+END
+
+// One page for each tab.  "settings.cpp" displays the page that is selected.
+PARTICLES_PAGE DIALOGEX 0, 0, 462, 206
+STYLE PAGE_STYLE
+FONT 8, "MS Shell Dlg"
+BEGIN
+   LTEXT   "&Number of particles"       , -1, 8, 8, 92, 10
+   CONTROL "", FIRST_CONTROL + 0, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 308, 14
+   RTEXT   "", FIRST_VALUE + 0, 412, 8, 42, 10
+   LTEXT   "The time needed for the calculations grows with roughly the square of this number.",
+           -1, 107, 21, 347, 9
+
+   LTEXT   "Pa&rticle mass"             , -1, 8, 41, 92, 10
+   CONTROL "", FIRST_CONTROL + 1, RANGE_SLIDER_CLASS, WS_TABSTOP, 102, 39, 308, 14
+   RTEXT   "", FIRST_VALUE + 1, 412, 41, 42, 10
    LTEXT   "The initial mass of each particle is random and between these, with small masses more "
            "likely.",
-           -1, 107, 45, 545, 9
+           -1, 107, 54, 347, 9
 
-   LTEXT   "Radius of 1 &kg particle"   , -1, 8, 56, 92, 10
-   CONTROL "", FIRST_CONTROL + 3, TRACKBAR_CLASS, SLIDER_STYLE, 102, 54, 512, 14
-   RTEXT   "", FIRST_VALUE + 3, 616, 56, 36, 10
+   LTEXT   "Radius of 1 &kg particle"   , -1, 8, 78, 92, 10
+   CONTROL "", FIRST_CONTROL + 3, TRACKBAR_CLASS, SLIDER_STYLE, 102, 76, 308, 14
+   RTEXT   "", FIRST_VALUE + 3, 412, 78, 42, 10
    LTEXT   "Radius is proportional to the cube root of mass, so that all particles have the same "
            "density.  Large values are best with few particles.",
-           -1, 107, 68, 545, 9
+           -1, 107, 91, 347, 17
 
-   LTEXT   "Max initial &velocity"      , -1, 8, 79, 92, 10
-   CONTROL "", FIRST_CONTROL + 4, TRACKBAR_CLASS, SLIDER_STYLE, 102, 77, 512, 14
-   RTEXT   "", FIRST_VALUE + 4, 616, 79, 36, 10
+   LTEXT   "Max initial &velocity"      , -1, 8, 119, 92, 10
+   CONTROL "", FIRST_CONTROL + 4, TRACKBAR_CLASS, SLIDER_STYLE, 102, 117, 308, 14
+   RTEXT   "", FIRST_VALUE + 4, 412, 119, 42, 10
    LTEXT   "The x and y components of each particle's initial velocity are random, and between "
            "plus and minus this value, in m/s.",
-           -1, 107, 91, 545, 9
+           -1, 107, 132, 347, 17
 
-   LTEXT   "Initial &angular velocity"  , -1, 8, 102, 92, 10
-   CONTROL "", FIRST_CONTROL + 5, TRACKBAR_CLASS, SLIDER_STYLE, 102, 100, 512, 14
-   RTEXT   "", FIRST_VALUE + 5, 616, 102, 36, 10
+   LTEXT   "Initial &angular velocity"  , -1, 8, 160, 92, 10
+   CONTROL "", FIRST_CONTROL + 5, TRACKBAR_CLASS, SLIDER_STYLE, 102, 158, 308, 14
+   RTEXT   "", FIRST_VALUE + 5, 412, 160, 42, 10
    LTEXT   "Rotation of all the particles about their centre of mass.  At 100% it balances "
-           "gravity, on average (with a central body, orbits are nearly circular).",
-           -1, 107, 114, 545, 9
+           "gravity, on average (with a central body, orbits are nearly circular).  Not used with "
+           "periodic boundary conditions.",
+           -1, 107, 173, 347, 25
+END
 
-   LTEXT   "Central &body mass"         , -1, 8, 125, 92, 10
-   CONTROL "", FIRST_CONTROL + 6, TRACKBAR_CLASS, SLIDER_STYLE, 102, 123, 512, 14
-   RTEXT   "", FIRST_VALUE + 6, 616, 125, 36, 10
-   LTEXT   "Mass of a body at the centre, as a multiple of the total mass of the other particles.  "
-           "It is a black hole from 3000 kg, or a star from 600 kg.  0 means no such body.",
-           -1, 107, 137, 545, 9
-
-   LTEXT   "Ga&s drag"                  , -1, 8, 148, 92, 10
-   CONTROL "", FIRST_CONTROL + 7, TRACKBAR_CLASS, SLIDER_STYLE, 102, 146, 512, 14
-   RTEXT   "", FIRST_VALUE + 7, 616, 148, 36, 10
-   LTEXT   "Drag force on each particle, for each m/s of its velocity relative to gas that orbits "
-           "the central body.  Gradually makes orbits circular.",
-           -1, 107, 160, 545, 9
-
-   LTEXT   "Gas &half-life"             , -1, 8, 171, 92, 10
-   CONTROL "", FIRST_CONTROL + 8, TRACKBAR_CLASS, SLIDER_STYLE, 102, 169, 512, 14
-   RTEXT   "", FIRST_VALUE + 8, 616, 171, 36, 10
-   LTEXT   "Simulated time in which the gas drag halves, as the gas disperses.  0 means that it "
-           "never disperses.  At a time scale of 100%, one minute passes every second.",
-           -1, 107, 183, 545, 9
-
-   LTEXT   "&Gravitational constant"    , -1, 8, 194, 92, 10
-   CONTROL "", FIRST_CONTROL + 9, TRACKBAR_CLASS, SLIDER_STYLE, 102, 192, 512, 14
-   RTEXT   "", FIRST_VALUE + 9, 616, 194, 36, 10
+PHYSICS_PAGE DIALOGEX 0, 0, 462, 206
+STYLE PAGE_STYLE
+FONT 8, "MS Shell Dlg"
+BEGIN
+   LTEXT   "&Gravitational constant"    , -1, 8, 8, 92, 10
+   CONTROL "", FIRST_CONTROL + 9, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 308, 14
+   RTEXT   "", FIRST_VALUE + 9, 412, 8, 42, 10
    LTEXT   "G in F = Gmm/r\262, in Nm\262/kg\262, if the total mass is 100 kg.  G varies inversely "
            "with the total mass, so that the total gravity does not.",
-           -1, 107, 206, 545, 9
+           -1, 107, 21, 347, 17
 
-   LTEXT   "&Coefficient of restitution", -1, 8, 217, 92, 10
-   CONTROL "", FIRST_CONTROL + 10, TRACKBAR_CLASS, SLIDER_STYLE, 102, 215, 512, 14
-   RTEXT   "", FIRST_VALUE + 10, 616, 217, 36, 10
+   LTEXT   "&Coefficient of restitution", -1, 8, 49, 92, 10
+   CONTROL "", FIRST_CONTROL + 10, TRACKBAR_CLASS, SLIDER_STYLE, 102, 47, 308, 14
+   RTEXT   "", FIRST_VALUE + 10, 412, 49, 42, 10
    LTEXT   "Speed of separation after a collision / speed of approach.  0 is perfectly "
            "inelastic, and 1 is perfectly elastic.  Impacts slower than 1 m/s never rebound.",
-           -1, 107, 229, 545, 9
+           -1, 107, 62, 347, 17
 
-   LTEXT   "&Time scale"                , -1, 8, 240, 92, 10
-   CONTROL "", FIRST_CONTROL + 11, TRACKBAR_CLASS, SLIDER_STYLE, 102, 238, 512, 14
-   RTEXT   "", FIRST_VALUE + 11, 616, 240, 36, 10
-   LTEXT   "Rate at which simulated time passes.  At 100%, one minute is simulated every "
-           "second.  Changes only how quickly events are shown, not the physics.",
-           -1, 107, 252, 545, 9
-
-   LTEXT   "Re&fresh period"            , -1, 8, 263, 92, 10
-   CONTROL "", FIRST_CONTROL + 12, TRACKBAR_CLASS, SLIDER_STYLE, 102, 261, 512, 14
-   RTEXT   "", FIRST_VALUE + 12, 616, 263, 36, 10
-   LTEXT   "Real time after which a new simulation begins.  It begins sooner if all the particles "
-           "in the window form a single clump.",
-           -1, 107, 275, 545, 9
-
-   AUTOCHECKBOX "&Merge overlapping particles (accretion)", FIRST_CONTROL + 13, 8, 287, 644, 10
+   AUTOCHECKBOX "&Merge overlapping particles (accretion)", FIRST_CONTROL + 13, 8, 90, 446, 10
    LTEXT   "Particles that meet at less than 1 m/s pass into each other, and merge into one when the "
            "smaller is entirely inside the larger.  The combined particle's radius is proportional "
            "to the cube root of its mass.",
-           -1, 20, 298, 632, 9
+           -1, 20, 102, 434, 17
 
-   AUTOCHECKBOX "Stellar &evolution", FIRST_CONTROL + 14, 8, 309, 644, 10
-   LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 600 kg the clump becomes a "
-           "star, which ages from blue to red.  From 1500 kg it then explodes, as a supernova.",
-           -1, 20, 320, 632, 9
-
-   AUTOCHECKBOX "&Periodic boundary conditions", FIRST_CONTROL + 15, 8, 331, 644, 10
+   AUTOCHECKBOX "&Periodic boundary conditions", FIRST_CONTROL + 15, 8, 127, 446, 10
    LTEXT   "Opposite edges of the window are joined, so that a particle leaving through one "
            "edge returns through the opposite edge.  Gravity and collisions act by the shortest "
            "path, across the edges or not.",
-           -1, 20, 342, 632, 9
+           -1, 20, 139, 434, 17
 
-   AUTOCHECKBOX "Gravity from all periodic &images", FIRST_CONTROL + 16, 20, 353, 632, 10
+   AUTOCHECKBOX "Gravity from all periodic &images", FIRST_CONTROL + 16, 20, 164, 434, 10
    LTEXT   "Gravity acts by every path across the edges instead of only the shortest, as if the "
            "window were surrounded by endless copies (images) of itself.",
-           -1, 32, 364, 620, 9
+           -1, 32, 176, 422, 17
+END
 
-   AUTOCHECKBOX "Sho&w the masses of planets, stars and black holes (kg)", FIRST_CONTROL + 17, 8, 376, 644, 10
+STARS_PAGE DIALOGEX 0, 0, 462, 206
+STYLE PAGE_STYLE
+FONT 8, "MS Shell Dlg"
+BEGIN
+   AUTOCHECKBOX "Stellar &evolution", FIRST_CONTROL + 14, 8, 8, 446, 10
+   LTEXT   "Dust brightens once 200 kg has gathered in a clump.  At 600 kg the clump becomes a "
+           "star, which ages from blue to red.  From 1500 kg it then explodes, as a supernova.",
+           -1, 20, 20, 434, 17
 
-   AUTOCHECKBOX "Randomi&ze settings on each restart", FIRST_CONTROL + 18, 80, 390, 440, 10
-   LTEXT   "Each simulation is of a random type (eg. a solar system).  Only the time scale, "
-           "refresh period and display of masses above are used.",
-           -1, 92, 401, 440, 9
+   LTEXT   "Central &body mass"         , -1, 8, 50, 92, 10
+   CONTROL "", FIRST_CONTROL + 6, TRACKBAR_CLASS, SLIDER_STYLE, 102, 48, 308, 14
+   RTEXT   "", FIRST_VALUE + 6, 412, 50, 42, 10
+   LTEXT   "Mass of a body at the centre, as a multiple of the total mass of the other particles.  "
+           "It is a black hole from 3000 kg, or a star from 600 kg.  0 means no such body.",
+           -1, 107, 63, 347, 17
 
-   PUSHBUTTON    "&Defaults", DEFAULTS_BUTTON,   8, 393, 54, 14
-   DEFPUSHBUTTON "OK"       , IDOK           , 540, 393, 54, 14
-   PUSHBUTTON    "Cancel"   , IDCANCEL       , 598, 393, 54, 14
+   LTEXT   "Ga&s drag"                  , -1, 8, 93, 92, 10
+   CONTROL "", FIRST_CONTROL + 7, TRACKBAR_CLASS, SLIDER_STYLE, 102, 91, 308, 14
+   RTEXT   "", FIRST_VALUE + 7, 412, 93, 42, 10
+   LTEXT   "Drag force on each particle, for each m/s of its velocity relative to gas that orbits "
+           "the central body.  Gradually makes orbits circular.  Used only if there is a central "
+           "body, and not with periodic boundary conditions.",
+           -1, 107, 106, 347, 25
+
+   LTEXT   "Gas &half-life"             , -1, 8, 136, 92, 10
+   CONTROL "", FIRST_CONTROL + 8, TRACKBAR_CLASS, SLIDER_STYLE, 102, 134, 308, 14
+   RTEXT   "", FIRST_VALUE + 8, 412, 136, 42, 10
+   LTEXT   "Simulated time in which the gas drag halves, as the gas disperses.  0 means that it "
+           "never disperses.  At a time scale of 100%, one minute passes every second.",
+           -1, 107, 149, 347, 17
+END
+
+DISPLAY_PAGE DIALOGEX 0, 0, 462, 206
+STYLE PAGE_STYLE
+FONT 8, "MS Shell Dlg"
+BEGIN
+   LTEXT   "&Time scale"                , -1, 8, 8, 92, 10
+   CONTROL "", FIRST_CONTROL + 11, TRACKBAR_CLASS, SLIDER_STYLE, 102, 6, 308, 14
+   RTEXT   "", FIRST_VALUE + 11, 412, 8, 42, 10
+   LTEXT   "Rate at which simulated time passes.  At 100%, one minute is simulated every "
+           "second.  Changes only how quickly events are shown, not the physics.",
+           -1, 107, 21, 347, 17
+
+   LTEXT   "Re&fresh period"            , -1, 8, 51, 92, 10
+   CONTROL "", FIRST_CONTROL + 12, TRACKBAR_CLASS, SLIDER_STYLE, 102, 49, 308, 14
+   RTEXT   "", FIRST_VALUE + 12, 412, 51, 42, 10
+   LTEXT   "Real time after which a new simulation begins.  It begins sooner if all the particles "
+           "in the window form a single clump.",
+           -1, 107, 64, 347, 17
+
+   AUTOCHECKBOX "Sho&w the masses of planets, stars and black holes (kg)", FIRST_CONTROL + 17,
+                8, 94, 446, 10
 END
 
 // Without this Windows draws sliders and buttons in the style of Windows 95.

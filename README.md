@@ -32,6 +32,13 @@ The settings can be changed by clicking *Settings* in the Windows screensaver se
 
 The settings apply to both the screensaver and the ordinary program, from the next time each is started.
 
+They are grouped under four tabs:
+
+- *Particles*: number, mass, radius, initial velocity and initial angular velocity.
+- *Physics*: gravity, collisions, merging and boundary conditions.
+- *Stars*: stellar evolution, the central body and the gas around it.
+- *Display*: time scale, refresh period and masses.  These are the only ones used if *Randomize settings on each restart* is checked.
+
 | Setting | Meaning |
 |---|---|
 | *Number of particles* | The time needed for the calculations grows with roughly the square of this number. |

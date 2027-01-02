@@ -15,6 +15,7 @@
 #include "universe.h"
 
 #include <commctrl.h>
+#include <uxtheme.h>
 
 #include <algorithm>
 
@@ -65,6 +66,10 @@ namespace
       {"Randomize"        ,  0,    1, 1.0 , NULL      }
    };
 
+   // The names of the tabs, in order.  The page for each is in "settings.rc".
+   const char *const tabNames[] = {"Particles", "Physics", "Stars", "Display"};
+   const int         nTabs      = sizeof(tabNames) / sizeof(tabNames[0]);
+
    double defaultValue(int id);
    int    defaultPosition(int id);
    int    loadPosition(int id);
@@ -73,12 +78,17 @@ namespace
    // The two masses share one slider, whose unit must be 1 kg.
    inline bool isMass(int id) {return id == MIN_MASS || id == MAX_MASS;}
 
+   void createPages(HWND window);
+   void showSelectedPage(HWND window);
+   HWND getControl(HWND window, int controlId);
+
    void setPosition(HWND window, int id, int position);
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
    void enableControls(HWND window);
 
    INT_PTR CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
+   INT_PTR CALLBACK handlePageMessage(HWND, UINT, WPARAM, LPARAM);
 }
 
 // Function Definitions ////////////////////////////////////////////////////////////////////////////
@@ -101,7 +111,7 @@ namespace bigBang
     */
    int showSettingsWindow(HWND parent)
    {
-      INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_BAR_CLASSES};
+      INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_BAR_CLASSES | ICC_TAB_CLASSES};
       InitCommonControlsEx(&controls);
       registerRangeSlider();
 
@@ -239,13 +249,88 @@ namespace
    }
 
    /*
+    * Create the tabs, and a page for each.  The pages are child windows that occupy the same space.
+    */
+   void createPages(HWND window)
+   {
+      const HWND tabs = GetDlgItem(window, TAB_CONTROL);
+
+      SendMessage(tabs, TCM_SETPADDING, 0, MAKELPARAM(12, 4)); // (pixels) Space around each name.
+
+      for (int i = 0; i < nTabs; ++i)
+      {
+         TCITEMA item = {TCIF_TEXT};
+         item.pszText = (char *)tabNames[i];
+         SendMessage(tabs, TCM_INSERTITEMA, i, (LPARAM)&item);
+      }
+
+      // Find the space inside the tab control, relative to the settings window.
+      RECT area;
+      GetWindowRect(tabs, &area);
+      MapWindowPoints(NULL, window, (POINT *)&area, 2);
+      SendMessage(tabs, TCM_ADJUSTRECT, FALSE, (LPARAM)&area);
+
+      for (int i = 0; i < nTabs; ++i)
+      {
+         const HWND page = CreateDialogParamA
+         (
+            GetModuleHandle(NULL), MAKEINTRESOURCEA(FIRST_PAGE + i), window, handlePageMessage, 0
+         );
+
+         SetWindowLongPtr(page, GWLP_ID, FIRST_PAGE + i);
+         EnableThemeDialogTexture(page, ETDT_ENABLETAB);
+
+         SetWindowPos
+         (
+            page, HWND_TOP,
+            area.left, area.top, area.right - area.left, area.bottom - area.top, SWP_NOACTIVATE
+         );
+      }
+
+      showSelectedPage(window);
+   }
+
+   /*
+    *
+    */
+   void showSelectedPage(HWND window)
+   {
+      const int selected = SendDlgItemMessage(window, TAB_CONTROL, TCM_GETCURSEL, 0, 0);
+
+      for (int i = 0; i < nTabs; ++i)
+      {
+         ShowWindow(GetDlgItem(window, FIRST_PAGE + i), (i == selected)? SW_SHOW: SW_HIDE);
+      }
+   }
+
+   /*
+    * Return the control with the given id, whether it is on a page or in the settings window
+    * itself, or NULL if there is none.
+    */
+   HWND getControl(HWND window, int controlId)
+   {
+      HWND control = GetDlgItem(window, controlId);
+
+      for (int i = 0; i < nTabs && control == NULL; ++i)
+      {
+         control = GetDlgItem(GetDlgItem(window, FIRST_PAGE + i), controlId);
+      }
+
+      return control;
+   }
+
+   /*
     *
     */
    void setPosition(HWND window, int id, int position)
    {
       if (infos[id].format == NULL)
       {
-         CheckDlgButton(window, FIRST_CONTROL + id, (position == 1)? BST_CHECKED: BST_UNCHECKED);
+         SendMessage
+         (
+            getControl(window, FIRST_CONTROL + id), BM_SETCHECK,
+            (position == 1)? BST_CHECKED: BST_UNCHECKED, 0
+         );
          return;
       }
 
@@ -253,11 +338,11 @@ namespace
       {
          setRangeSliderPosition
          (
-            GetDlgItem(window, FIRST_CONTROL + MIN_MASS),
+            getControl(window, FIRST_CONTROL + MIN_MASS),
             (id == MIN_MASS)? LOWER_HANDLE: UPPER_HANDLE, position
          );
       }
-      else SendDlgItemMessage(window, FIRST_CONTROL + id, TBM_SETPOS, TRUE, position);
+      else SendMessage(getControl(window, FIRST_CONTROL + id), TBM_SETPOS, TRUE, position);
 
       displayValue(window, id);
    }
@@ -269,19 +354,21 @@ namespace
    {
       if (infos[id].format == NULL)
       {
-         return (IsDlgButtonChecked(window, FIRST_CONTROL + id) == BST_CHECKED)? 1: 0;
+         const HWND checkbox = getControl(window, FIRST_CONTROL + id);
+
+         return (SendMessage(checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED)? 1: 0;
       }
 
       if (isMass(id))
       {
          return getRangeSliderPosition
          (
-            GetDlgItem(window, FIRST_CONTROL + MIN_MASS),
+            getControl(window, FIRST_CONTROL + MIN_MASS),
             (id == MIN_MASS)? LOWER_HANDLE: UPPER_HANDLE
          );
       }
 
-      return SendDlgItemMessage(window, FIRST_CONTROL + id, TBM_GETPOS, 0, 0);
+      return SendMessage(getControl(window, FIRST_CONTROL + id), TBM_GETPOS, 0, 0);
    }
 
    /*
@@ -299,12 +386,12 @@ namespace
          if (minPosition == maxPosition) snprintf(text, sizeof(text), "%d kg", minPosition);
          else snprintf(text, sizeof(text), "%d to %d kg", minPosition, maxPosition);
 
-         SetDlgItemTextA(window, FIRST_VALUE + MIN_MASS, text);
+         SetWindowTextA(getControl(window, FIRST_VALUE + MIN_MASS), text);
          return;
       }
 
       snprintf(text, sizeof(text), infos[id].format, getPosition(window, id) * infos[id].unit);
-      SetDlgItemTextA(window, FIRST_VALUE + id, text);
+      SetWindowTextA(getControl(window, FIRST_VALUE + id), text);
    }
 
    /*
@@ -337,8 +424,8 @@ namespace
          }
 
          // Some settings have no control or value of their own, in which case nothing happens.
-         EnableWindow(GetDlgItem(window, FIRST_CONTROL + id), enabled);
-         EnableWindow(GetDlgItem(window, FIRST_VALUE   + id), enabled);
+         EnableWindow(getControl(window, FIRST_CONTROL + id), enabled);
+         EnableWindow(getControl(window, FIRST_VALUE   + id), enabled);
       }
    }
 
@@ -350,19 +437,21 @@ namespace
       switch (message)
       {
        case WM_INITDIALOG:
+         createPages(window);
+
          for (int id = 0; id < N_SETTINGS; ++id)
          {
             if (id == MIN_MASS)
             {
                setRangeSliderLimits
                (
-                  GetDlgItem(window, FIRST_CONTROL + id),
+                  getControl(window, FIRST_CONTROL + id),
                   infos[id].minPosition, infos[id].maxPosition
                );
             }
             else if (infos[id].format != NULL && id != MAX_MASS)
             {
-               const HWND slider = GetDlgItem(window, FIRST_CONTROL + id);
+               const HWND slider = getControl(window, FIRST_CONTROL + id);
                SendMessage(slider, TBM_SETRANGEMIN, FALSE, infos[id].minPosition);
                SendMessage(slider, TBM_SETRANGEMAX, FALSE, infos[id].maxPosition);
             }
@@ -370,6 +459,15 @@ namespace
             setPosition(window, id, loadPosition(id));
          }
          enableControls(window);
+
+         // Begin with the first setting selected.  (Returning TRUE would select something else.)
+         SetFocus(getControl(window, FIRST_CONTROL));
+         return FALSE;
+
+
+       case WM_NOTIFY:
+         if (((NMHDR *)lParam)->code != TCN_SELCHANGE) break;
+         showSelectedPage(window);
          return TRUE;
 
 
@@ -420,6 +518,23 @@ namespace
             return TRUE;
          }
          break;
+      }
+
+      return FALSE;
+   }
+
+   /*
+    * Called by Windows whenever something happens that concerns one of the pages.  Anything done to
+    * a control is dealt with by the settings window.
+    */
+   INT_PTR CALLBACK handlePageMessage(HWND page, UINT message, WPARAM wParam, LPARAM lParam)
+   {
+      switch (message)
+      {
+       case WM_HSCROLL:
+       case WM_COMMAND:
+         SendMessage(GetParent(page), message, wParam, lParam);
+         return TRUE;
       }
 
       return FALSE;
