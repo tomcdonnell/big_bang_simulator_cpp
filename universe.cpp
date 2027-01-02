@@ -47,11 +47,6 @@ namespace
    // Part of the radius of a particle that may be outside another when they overlap 'entirely'.
    const double maxProtrusion = 0.5;
 
-   // This is much slower than real light, so that black holes are large enough to see.  If the
-   // gravitational constant in the settings window is 10, it makes them about ten times as dense as
-   // other particles.
-   const double lightSpeed = 14.0; // (m/s)
-
    // The gas around a black hole glows only when matter is being absorbed.  Its brightness depends
    // on the logarithm of the fraction of the total mass of the universe that was recently absorbed.
    const double
@@ -91,7 +86,10 @@ namespace
                                    // the outermost.  If this is too low, most falls back.
    blastVariation      = 0.1,       // Greatest random change in either of the above.
    neutronStarDensity  = 20.0,      // Density of a neutron star / that of other particles.
-   newBlackHoleDensity = 30.0,      // As above, for a black hole formed by a star of blackHoleMass.
+   blackHoleDensity    = 30.0,      // As above, for a black hole.  This should be greater than
+                                    // that of a neutron star.  (The radius of a real black hole is
+                                    // proportional to its mass, but then a heavy one would fill the
+                                    // window.)
    flashHalfLife       = 25.0;      // (calls to simulate()) Time in which the flash fades by half.
 
    const double
@@ -704,7 +702,6 @@ namespace bigBang
       p.isNeutronStar = false;
       p.isBlackHole   = false;
       p.age           = 0.0;
-      p.radiusPerKg   = 0.0;
       p.absorbedMass  = 0.0;
 
       return p;
@@ -725,9 +722,7 @@ namespace bigBang
 
       if (mass >= blackHoleMass)
       {
-         // At the event horizon (the Schwarzschild radius, 2GM/c^2) the escape velocity is equal to
-         // the speed of light.
-         becomeBlackHole(p, 2.0 * G / (lightSpeed * lightSpeed));
+         becomeBlackHole(p);
          p.absorbedMass = 0.0;
 
          return p;
@@ -1719,7 +1714,7 @@ namespace bigBang
     */
    void universe::updateRadius(particle &p) const
    {
-      if      (p.isBlackHole  ) p.radius = p.radiusPerKg * p.mass;
+      if      (p.isBlackHole  ) p.radius = radiusOfMass(p.mass / blackHoleDensity);
       else if (p.isNeutronStar) p.radius = radiusOfMass(p.mass / neutronStarDensity);
       else                      p.radius = radiusOfMass(p.mass);
    }
@@ -1727,12 +1722,11 @@ namespace bigBang
    /*
     * Turn a particle into a black hole with the same mass, position and velocity.
     */
-   void universe::becomeBlackHole(particle &p, double radiusPerKg) const
+   void universe::becomeBlackHole(particle &p) const
    {
       p.isBlackHole   = true;
       p.isStar        = false;
       p.isNeutronStar = false;
-      p.radiusPerKg   = radiusPerKg;
       p.absorbedMass  = p.mass;
 
       updateRadius(p);
@@ -1993,9 +1987,7 @@ namespace bigBang
    {
       if (isHole)
       {
-         const double mass = blackHoleMass * remnantFraction;
-
-         becomeBlackHole(p, radiusOfMass(mass / newBlackHoleDensity) / mass);
+         becomeBlackHole(p);
          return;
       }
 

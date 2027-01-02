@@ -44,9 +44,8 @@ namespace bigBang
 
       double     age;              // Of a star, as a fraction of its lifetime.  Range [0.0, 1.0].
 
-      // These are used only if isBlackHole is true.
-      double     radiusPerKg,      // (m/kg) The radius of an event horizon is proportional to mass.
-                 absorbedMass;     // (kg) Mass recently absorbed, which makes the gas around glow.
+      // This is used only if isBlackHole is true.
+      double     absorbedMass;     // (kg) Mass recently absorbed, which makes the gas around glow.
                                    //   Decreases with time (see glowHalfLife in "universe.cpp").
    };
 
@@ -301,7 +300,7 @@ namespace bigBang
       bool   canOverlap(unsigned int i, unsigned int j);
       bool   overlappedEntirely(unsigned int i, unsigned int j);
       void   updateAfterAbsorption(const std::vector<bool> &absorbed);
-      void   becomeBlackHole(particle &, double radiusPerKg) const;
+      void   becomeBlackHole(particle &) const;
       void   becomeRemnant(particle &, bool isHole);
       void   updateRadius(particle &) const;
       void   absorbParticle(particle &, const particle &);
