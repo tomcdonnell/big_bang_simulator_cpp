@@ -263,7 +263,12 @@ namespace
    {
       RECT area;
       GetClientRect(window, &area);
-      FillRect(context, &area, GetSysColorBrush(COLOR_BTNFACE));
+
+      // Ask the parent for its background, as other controls do.  (The pages of tabs are white.)
+      const HBRUSH background =
+         (HBRUSH)SendMessage(GetParent(window), WM_CTLCOLORSTATIC, (WPARAM)context, (LPARAM)window);
+
+      FillRect(context, &area, (background != NULL)? background: GetSysColorBrush(COLOR_BTNFACE));
 
       const SIZE size    = handleSize(window, s);
       const int  lowerX  = xOfPosition(window, s, s.positions[LOWER_HANDLE]),
