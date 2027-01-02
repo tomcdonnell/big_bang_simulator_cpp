@@ -1,0 +1,11 @@
+Package: big-bang-simulator
+Version: VERSION
+Architecture: ARCHITECTURE
+Maintainer: Tom McDonnell <tomcdonnell@users.noreply.github.com>
+Section: science
+Priority: optional
+Depends: libc6 (>= 2.38), libfontconfig1, libfreetype6, libgl1, libglib2.0-0t64, libgomp1, libgtk-3-0t64, libstdc++6, libx11-6, libxrandr2
+Homepage: https://github.com/tomcdonnell/big_bang_simulator_cpp
+Description: Simulation of gravity, and screensaver
+ Many particles attract each other, and form planets, stars and black holes.
+ Runs in a window, or as a screensaver when the computer is not being used.

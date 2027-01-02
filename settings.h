@@ -1,6 +1,6 @@
 /**************************************************************************************************\
 *
-* "settings.h" - Settings that can be changed by the user, and the window used to change them.
+* "settings.h" - Settings that can be changed by the user.
 *
 *       Author - Tom McDonnell 2026
 *
@@ -9,15 +9,12 @@
 #ifndef SETTINGS_H
 #define SETTINGS_H
 
-// Includes ////////////////////////////////////////////////////////////////////////////////////////
-
-#include <windows.h>
-
 // Type Definitions ////////////////////////////////////////////////////////////////////////////////
 
 namespace bigBang
 {
-   // The order must match that of the table in "settings.cpp", and of the controls in "settings.rc".
+   // The order must match that of the table in "settings.cpp", and of the controls in
+   // "settings.rc".
    // (There is no control for MAX_MASS, since that for MIN_MASS sets both.)
    enum settingId
    {
@@ -42,6 +39,25 @@ namespace bigBang
       RANDOMIZE        , // 0.0 = false, 1.0 = true.  If true, see chooseRandomSettings().
       N_SETTINGS
    };
+
+   /*
+    * Sliders only have whole number positions.  The position of each is its value * stepsPerUnit.
+    * There are enough steps for the sliders to seem continuous, but few enough that the mouse can
+    * select almost any of them.  The position of a checkbox is 0 or 1.
+    *
+    * Earlier versions of this program saved positions instead of values, and had fewer steps.
+    */
+   struct settingInfo
+   {
+      const char *name;         // Name under which the value is saved.
+      int         minValue,
+                  maxValue,
+                  stepsPerUnit;
+      double      oldStep;      // Value of each step in the earlier versions.
+      const char *format;       // Used to display the value (NULL for a checkbox).
+   };
+
+   extern const settingInfo settingInfos[N_SETTINGS];
 }
 
 // Function Declarations ///////////////////////////////////////////////////////////////////////////
@@ -50,7 +66,26 @@ namespace bigBang
 {
    double loadSetting(settingId);
 
-   int showSettingsWindow(HWND parent);
+   inline int minPosition(int id)
+   {
+      return settingInfos[id].minValue * settingInfos[id].stepsPerUnit;
+   }
+
+   inline int maxPosition(int id)
+   {
+      return settingInfos[id].maxValue * settingInfos[id].stepsPerUnit;
+   }
+
+   inline double valueOfPosition(int id, int position)
+   {
+      return (double)position / settingInfos[id].stepsPerUnit;
+   }
+
+   int  defaultPosition(int id);
+   int  loadPosition(int id);
+   bool savePosition(int id, int position);
+
+   bool settingHasEffect(int id, const int positions[N_SETTINGS]);
 }
 
 #endif

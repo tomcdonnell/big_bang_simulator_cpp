@@ -1,6 +1,6 @@
 /**************************************************************************************************\
 *
-* "main.cpp" - Main file of the 'Big Bang' program.
+* "main.cpp" - Main file of the 'Big Bang' program (Windows version).
 *              Contains the main() function plus initialisation and event handling functions.
 *
 *              The program is also a Windows screensaver when its filename ends with ".scr".
@@ -17,18 +17,16 @@
 
 // Includes ////////////////////////////////////////////////////////////////////////////////////////
 
-#include "lib_tom_cpp/vector.h"
-#include "scenarios.h"
-#include "settings.h"
-#include "universe.h"
+#include "settings_window.h"
+#include "view.h"
 
 #include <windows.h>
 #include <windowsx.h>
 #include <mmsystem.h>
 
 #include <GL/gl.h>
-#include <GL/glu.h>
 
+#include <algorithm>
 #include <vector>
 
 #include <ctype.h>
@@ -42,41 +40,16 @@ namespace
    using namespace bigBang;
 
    /*
-    * A window, and the universe that is displayed in it.
+    * A window, and the view that is displayed in it.
     */
-   class view
+   struct viewWindow
    {
-    public:
-      view(void)
-      :
-      window(NULL)       ,
-      deviceContext(NULL),
-      glContext(NULL)    ,
-      metresPerPixel(1.0),
-      U(NULL)
-      {
-         for (int id = 0; id < N_SETTINGS; ++id) settings[id] = loadSetting((settingId)id);
+      viewWindow(void): window(NULL), deviceContext(NULL), glContext(NULL) {}
 
-         createUniverse();
-      }
-
-      ~view(void) {delete U;}
-
-      void createUniverse(void);
-      void restartUniverse(void);
-
-      double timeStep(void) const {return settings[SPEED_PERCENT] / 100.0;} // Simulated per frame.
-
-      HWND      window;
-      HDC       deviceContext;
-      HGLRC     glContext;
-      double    metresPerPixel,
-                settings[N_SETTINGS]; // Indexed by settingId.
-      universe *U;
-
-    private:
-      view(const view &);            // Not implemented, since each view has its own window.
-      view &operator=(const view &); //
+      HWND  window;
+      HDC   deviceContext;
+      HGLRC glContext;
+      view  content;
    };
 }
 
@@ -84,13 +57,12 @@ namespace
 
 namespace
 {
-   const double msPerFrame  = 1000.0 / 60.0;
-   const char   className[] = "BigBangSimulator",
-                title[]     = "Big Bang Simulator";
+   const char className[] = "BigBangSimulator",
+              title[]     = "Big Bang Simulator";
 
    const int maxMouseMovement = 10; // (pixels) Movement needed to end the screensaver.
 
-   std::vector<view *> views;
+   std::vector<viewWindow *> views;
 
    bool  isScreensaver = false; // True if filling every monitor, and any input should end the program.
    POINT initialMousePos;       // (used only if isScreensaver)
@@ -106,82 +78,19 @@ namespace
    BOOL CALLBACK createViewForMonitor(HMONITOR, HDC, LPRECT, LPARAM);
 
    bool createView(DWORD style, DWORD extendedStyle, HWND parent, int x, int y, int w, int h);
-   void destroyView(view *);
+   void destroyView(viewWindow *);
 
    int  choosePixelFormat(HDC);
-   bool initOpenGl(view &);
+   bool initOpenGl(viewWindow &);
    void createCharacters(HDC);
    void disableVsync(void);
 
    void mainLoop(void);
-   void display(view &);
-   void reshape(view &, int w, int h);
-   void setupView(const view &);
+   void display(viewWindow &);
+   void reshape(viewWindow &, int w, int h);
 
    bool             shouldEndScreensaver(HWND, UINT, WPARAM, LPARAM);
    LRESULT CALLBACK handleMessage(HWND, UINT, WPARAM, LPARAM);
-}
-
-// Function Definitions ////////////////////////////////////////////////////////////////////////////
-
-namespace
-{
-   /*
-    * Replace the universe with a new one, which may have random settings.
-    * The functions setShape() and init() of the new one must then be called.
-    */
-   void view::createUniverse(void)
-   {
-      const double *s = settings;
-
-      if (s[RANDOMIZE] != 0.0) chooseRandomSettings(settings);
-
-      // Make the total gravity independent of the total mass (on average, since masses are random).
-      const double averageMass = universe::averageMass(s[MIN_MASS], s[MAX_MASS]),
-                   totalMass   =
-                      (s[CENTRAL_MASS] > 0.0)?
-                      averageMass * (s[N_PARTICLES] - 1.0) * (1.0 + s[CENTRAL_MASS]):
-                      averageMass *  s[N_PARTICLES];
-
-      delete U;
-
-      U = new universe
-      (
-         s[GRAVITY] * 100.0 / totalMass,
-         (int)s[N_PARTICLES],
-         s[UNIT_RADIUS],
-         s[REBOUND_COEFF],
-         s[WRAP_EDGES]   != 0.0,
-         s[WRAP_GRAVITY] != 0.0,
-         s[MAX_INITIAL_V],
-         s[INITIAL_ROTATION] / 100.0,
-         s[CENTRAL_MASS],
-         s[ACCRETION] != 0.0,
-         s[REFRESH_PERIOD],
-         s[GAS_DRAG] / 1000.0,
-         s[GAS_HALF_LIFE] * 60.0,
-         s[MIN_MASS],
-         s[MAX_MASS],
-         s[STELLAR_EVOLUTION] != 0.0,
-         s[SHOW_MASSES] != 0.0
-      );
-   }
-
-   /*
-    * Begin again, with new random settings if that option is selected.
-    */
-   void view::restartUniverse(void)
-   {
-      if (settings[RANDOMIZE] != 0.0)
-      {
-         const rec2vector halfWorldDim = U->getHalfWorldDim();
-
-         createUniverse();
-         U->setShape(halfWorldDim.x / halfWorldDim.y);
-      }
-
-      U->init();
-   }
 }
 
 // Main Function Definition ////////////////////////////////////////////////////////////////////////
@@ -342,7 +251,7 @@ namespace
     */
    bool createView(DWORD style, DWORD extendedStyle, HWND parent, int x, int y, int w, int h)
    {
-      view *v = new view;
+      viewWindow *v = new viewWindow;
 
       v->window = CreateWindowExA
       (
@@ -363,7 +272,7 @@ namespace
       RECT r;
       GetClientRect(v->window, &r);
       reshape(*v, r.right, r.bottom);
-      v->U->init();
+      v->content.start();
 
       ShowWindow(v->window, SW_SHOW);
 
@@ -373,7 +282,7 @@ namespace
    /*
     *
     */
-   void destroyView(view *v)
+   void destroyView(viewWindow *v)
    {
       if (v->glContext != NULL)
       {
@@ -452,7 +361,7 @@ namespace
    /*
     * Return false if unsuccessful.
     */
-   bool initOpenGl(view &v)
+   bool initOpenGl(viewWindow &v)
    {
       v.deviceContext = GetDC(v.window);
 
@@ -561,11 +470,8 @@ namespace
 
          for (unsigned int i = 0; i < views.size(); ++i)
          {
-            view &v = *views[i];
-
-            v.U->simulate(v.timeStep());
-            if (v.U->hasEnded()) v.restartUniverse();
-            display(v);
+            views[i]->content.advance();
+            display(*views[i]);
          }
       }
    }
@@ -573,15 +479,11 @@ namespace
    /*
     *
     */
-   void display(view &v)
+   void display(viewWindow &v)
    {
       wglMakeCurrent(v.deviceContext, v.glContext);
 
-      glClear(GL_COLOR_BUFFER_BIT);
-
-      setupView(v);
-
-      v.U->draw(v.metresPerPixel);
+      v.content.draw();
 
       SwapBuffers(v.deviceContext);
    }
@@ -589,42 +491,11 @@ namespace
    /*
     *
     */
-   void reshape(view &v, int w, int h)
+   void reshape(viewWindow &v, int w, int h)
    {
-      if (w <= 0 || h <= 0) return; // Window has been minimised.
-
-      v.U->setShape((double)w / h);
-      v.metresPerPixel = 2.0 * v.U->getHalfWorldDim().x / w;
-
       wglMakeCurrent(v.deviceContext, v.glContext);
-      glViewport(0, 0, w, h);
-   }
 
-   /*
-    * Set up modelview matrix for viewing x-y plane from -tve z direction.
-    * The origin is at the centre of the window.
-    */
-   void setupView(const view &v)
-   {
-      const rec2vector halfWorldDim = v.U->getHalfWorldDim();
-
-      glMatrixMode(GL_PROJECTION);
-      glLoadIdentity();
-      glOrtho
-      (
-         -halfWorldDim.x,  halfWorldDim.x, // Left  , right.
-         -halfWorldDim.y,  halfWorldDim.y, // Bottom, top  .
-         0.0            ,  200.0           // Near  , far  .
-      );
-
-      glMatrixMode(GL_MODELVIEW);
-      glLoadIdentity();
-      gluLookAt
-      (
-         0.0, 0.0, 100.0, // Look from.
-         0.0, 0.0,   0.0, // Look at  .
-         0.0, 1.0,   0.0  // Up vector.
-      );
+      v.content.reshape(w, h);
    }
 
    /*
@@ -668,7 +539,7 @@ namespace
     */
    LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
    {
-      view *v = (view *)GetWindowLongPtr(window, GWLP_USERDATA);
+      viewWindow *v = (viewWindow *)GetWindowLongPtr(window, GWLP_USERDATA);
 
       if (v == NULL) return DefWindowProc(window, message, wParam, lParam);
 

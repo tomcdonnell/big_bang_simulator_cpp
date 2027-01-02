@@ -10,11 +10,17 @@
 
 #include "universe.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <GL/gl.h>
 
+#include <fstream>
 #include <iostream>
+#include <set>
+#include <sstream>
+#include <string>
 
 #include <assert.h>
 #include <emmintrin.h>
@@ -135,13 +141,17 @@ namespace
    particlesPerBatch      =  16; // Number given to a thread at a time.
 
    /*
-    * Return the number of processor cores.  Many cores can run two threads at once, and Windows
-    * usually counts such a core as two processors, but the two share the parts that do arithmetic.
+    * Return the number of processor cores.  Many cores can run two threads at once, and the
+    * operating system usually counts such a core as two processors, but the two share the parts that
+    * do arithmetic.
     */
    int countCores(void)
    {
       const int nProcessors = omp_get_num_procs();
-      DWORD     size        = 0;
+      int       nCores      = 0;
+
+#ifdef _WIN32
+      DWORD size = 0;
 
       GetLogicalProcessorInformation(NULL, &size); // Finds only the size needed.
 
@@ -150,12 +160,31 @@ namespace
 
       if (infos.empty() || !GetLogicalProcessorInformation(&infos[0], &size)) return nProcessors;
 
-      int nCores = 0;
-
       for (unsigned int i = 0; i < infos.size(); ++i)
       {
          if (infos[i].Relationship == RelationProcessorCore) ++nCores;
       }
+#else
+      // Processors that belong to the same core have the same list.
+      std::set<std::string> lists;
+
+      for (int i = 0; true; ++i)
+      {
+         std::ostringstream filename;
+         filename << "/sys/devices/system/cpu/cpu" << i << "/topology/thread_siblings_list";
+
+         std::ifstream file(filename.str().c_str());
+         std::string   list;
+
+         if (!(file >> list)) break;
+
+         lists.insert(list);
+      }
+
+      if (lists.empty()) return nProcessors;
+
+      nCores = lists.size();
+#endif
 
       // The program might not be allowed to use all the processors.
       return std::max(1, std::min(nCores, nProcessors));

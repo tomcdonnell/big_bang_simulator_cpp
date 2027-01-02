@@ -1,7 +1,7 @@
 /**************************************************************************************************\
 *
 * "settings_ids.h" - Numbers identifying the parts of the settings window.
-*                    Used by both "settings.cpp" and "settings.rc".
+*                    Used by both "settings_window.cpp" and "settings.rc".
 *
 *           Author - Tom McDonnell 2026
 *
