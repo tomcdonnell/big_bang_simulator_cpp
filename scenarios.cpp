@@ -50,7 +50,7 @@ namespace
    {
       // Solar system: particles merge into planets that orbit the central body.
       {
-         {100, 1000},  // Number of particles     : enough to build several planets.
+         {100, 1500},  // Number of particles     : enough to build several planets.
          {1, 10},      // Max particle mass (kg)  : some begin larger, and so attract others sooner.
          {0.0, 0.5},   // Max initial velocity    : (m/s) low, so that orbits begin nearly circular.
          {90, 100},    // Initial angular velocity: (%) at or just below that of circular orbits.
@@ -64,7 +64,7 @@ namespace
       },
       // Rotating cloud: spinning clumps orbit each other and collide.
       {
-         {100, 1000},  // Number of particles     : enough for several clumps.
+         {100, 1500},  // Number of particles     : enough for several clumps.
          {1, 20},      // Max particle mass (kg)  : full range, for clumps of mixed sizes.
          {0.0, 0.5},   // Max initial velocity    : (m/s) low, so that the rotation is not hidden.
          {20, 50},     // Initial angular velocity: (%) partial, as more makes clumps fly apart.
@@ -78,7 +78,7 @@ namespace
       },
       // Cosmic web: clumps grow everywhere, as there is no centre.
       {
-         {300, 1000},  // Number of particles     : many, to fill the window with clumps.
+         {300, 2000},  // Number of particles     : many, to fill the window with clumps.
          {1, 20},      // Max particle mass (kg)  : full range, as heavy particles start clumps.
          {0.0, 0.4},   // Max initial velocity    : (m/s) low, so that gravity soon takes over.
          {0, 0},       // Initial angular velocity: (%) none, as it needs a centre.
@@ -92,7 +92,7 @@ namespace
       },
       // Cosmic web of equal particles: as above, but clumps are regular, like crystals.
       {
-         {300, 1000},  // Number of particles     : many, to fill the window with clumps.
+         {300, 2000},  // Number of particles     : many, to fill the window with clumps.
          {1, 1},       // Max particle mass (kg)  : that of the minimum, so all are the same size.
          {0.0, 0.4},   // Max initial velocity    : (m/s) low, so that gravity soon takes over.
          {0, 0},       // Initial angular velocity: (%) none, as it needs a centre.
