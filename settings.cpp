@@ -21,6 +21,8 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 // File Scope Constants and Function Declarations //////////////////////////////////////////////////
 
@@ -31,51 +33,64 @@ namespace
    const char registryKey[] = "Software\\Big Bang Simulator";
 
    /*
-    * Sliders only have whole number positions.  The value of a setting is its position * unit.
-    * The position of a checkbox is 0 or 1.
+    * Sliders only have whole number positions.  The position of each is its value * stepsPerUnit.
+    * There are enough steps for the sliders to seem continuous, but few enough that the mouse can
+    * select almost any of them.  The position of a checkbox is 0 or 1.
+    *
+    * Earlier versions of this program saved positions instead of values, and had fewer steps.
     */
    struct settingInfo
    {
-      const char *name;        // Name in registry.
-      int         minPosition,
-                  maxPosition;
-      double      unit;
-      const char *format;      // Used to display the value (NULL for a checkbox).
+      const char *name;         // Name in registry.
+      int         minValue,
+                  maxValue,
+                  stepsPerUnit;
+      double      oldStep;      // Value of each step in the earlier versions.
+      const char *format;       // Used to display the value (NULL for a checkbox).
    };
 
    const settingInfo infos[N_SETTINGS] =
    {
-      {"Particles"        ,  2, 1000, 1.0 , "%.0f"    },
-      {"MinMass"          ,  1,   20, 1.0 , "%.0f"    },
-      {"MaxMass"          ,  1,   20, 1.0 , "%.0f kg" },
-      {"UnitRadius"       ,  1,  100, 1.0 , "%.0f m"  },
-      {"MaxInitialV"      ,  0,   50, 0.1 , "%.1f m/s"},
-      {"InitialRotation"  ,  0,   20, 5.0 , "%.0f%%"  },
-      {"CentralMass"      ,  0,   20, 1.0 , "%.0f"    },
-      {"GasDrag"          ,  0,   50, 0.1 , "%.1f g/s"},
-      {"GasHalfLife"      ,  0,  120, 1.0 , "%.0f min"},
-      {"Gravity"          ,  1,   40, 1.0 , "%.0f"    },
-      {"ReboundCoeff"     ,  0,  100, 0.01, "%.2f"    },
-      {"SpeedPercent"     ,  5,   40, 5.0 , "%.0f%%"  },
-      {"RefreshPeriod"    ,  1,   60, 1.0 , "%.0f min"},
-      {"Accretion"        ,  0,    1, 1.0 , NULL      },
-      {"StellarEvolution" ,  0,    1, 1.0 , NULL      },
-      {"WrapEdges"        ,  0,    1, 1.0 , NULL      },
-      {"WrapGravity"      ,  0,    1, 1.0 , NULL      },
-      {"ShowMasses"       ,  0,    1, 1.0 , NULL      },
-      {"Randomize"        ,  0,    1, 1.0 , NULL      }
+      {"Particles"        ,  2, 1000,    1, 1.0 , "%.0f"    }, // Must be a whole number.
+      {"MinMass"          ,  1,   20,   10, 1.0 , "%.1f"    },
+      {"MaxMass"          ,  1,   20,   10, 1.0 , "%.1f kg" },
+      {"UnitRadius"       ,  1,  100,   10, 1.0 , "%.1f m"  },
+      {"MaxInitialV"      ,  0,    5,  100, 0.1 , "%.2f m/s"},
+      {"InitialRotation"  ,  0,  100,   10, 5.0 , "%.1f%%"  },
+      {"CentralMass"      ,  0,   20,   20, 1.0 , "%.2f"    },
+      {"GasDrag"          ,  0,    5,  100, 0.1 , "%.2f g/s"},
+      {"GasHalfLife"      ,  0,  120,   10, 1.0 , "%.1f min"},
+      {"Gravity"          ,  1,   40,   10, 1.0 , "%.1f"    },
+      {"ReboundCoeff"     ,  0,    1, 1000, 0.01, "%.3f"    },
+      {"SpeedPercent"     , 25,  200,    2, 5.0 , "%.1f%%"  },
+      {"RefreshPeriod"    ,  1,   60,   10, 1.0 , "%.1f min"},
+      {"Accretion"        ,  0,    1,    1, 1.0 , NULL      },
+      {"StellarEvolution" ,  0,    1,    1, 1.0 , NULL      },
+      {"WrapEdges"        ,  0,    1,    1, 1.0 , NULL      },
+      {"WrapGravity"      ,  0,    1,    1, 1.0 , NULL      },
+      {"ShowMasses"       ,  0,    1,    1, 1.0 , NULL      },
+      {"Randomize"        ,  0,    1,    1, 1.0 , NULL      }
    };
+
+   inline int minPosition(int id) {return infos[id].minValue * infos[id].stepsPerUnit;}
+   inline int maxPosition(int id) {return infos[id].maxValue * infos[id].stepsPerUnit;}
+
+   inline double valueOfPosition(int id, int position)
+   {
+      return (double)position / infos[id].stepsPerUnit;
+   }
 
    // The names of the tabs, in order.  The page for each is in "settings.rc".
    const char *const tabNames[] = {"Particles", "Physics", "Stars", "Display"};
    const int         nTabs      = sizeof(tabNames) / sizeof(tabNames[0]);
 
    double defaultValue(int id);
+   int    positionOfValue(int id, double value);
    int    defaultPosition(int id);
    int    loadPosition(int id);
    bool   savePosition(int id, int position);
 
-   // The two masses share one slider, whose unit must be 1 kg.
+   // The two masses share one slider.
    inline bool isMass(int id) {return id == MIN_MASS || id == MAX_MASS;}
 
    void createPages(HWND window);
@@ -103,7 +118,7 @@ namespace bigBang
       const int position = loadPosition(id);
 
       // The default might be between two slider positions, so must not be calculated from one.
-      return (position == defaultPosition(id))? defaultValue(id): position * infos[id].unit;
+      return (position == defaultPosition(id))? defaultValue(id): valueOfPosition(id, position);
    }
 
    /*
@@ -162,23 +177,32 @@ namespace
    }
 
    /*
-    * Return the slider position nearest to the default value.
+    * Return the slider position nearest to the value.
     */
-   int defaultPosition(int id)
+   int positionOfValue(int id, double value)
    {
-      const int position = (int)floor(defaultValue(id) / infos[id].unit + 0.5);
+      const double position = floor(value * infos[id].stepsPerUnit + 0.5);
 
-      return std::max(infos[id].minPosition, std::min(position, infos[id].maxPosition));
+      return (int)std::max((double)minPosition(id), std::min(position, (double)maxPosition(id)));
    }
 
    /*
     *
     */
+   int defaultPosition(int id)
+   {
+      return positionOfValue(id, defaultValue(id));
+   }
+
+   /*
+    * Return the slider position for the saved value, or for the default if none has been saved.
+    */
    int loadPosition(int id)
    {
-      DWORD position = 0,
-            size     = sizeof(position),
-            type     = 0;
+      // Values are saved as text.  Earlier versions saved the position, as a number.
+      union {char text[32]; DWORD position;} data = {""};
+      DWORD size = sizeof(data.text) - 1, // Leave room for a terminating zero.
+            type = 0;
       HKEY  key;
 
       if (RegOpenKeyExA(HKEY_CURRENT_USER, registryKey, 0, KEY_READ, &key) != ERROR_SUCCESS)
@@ -187,22 +211,29 @@ namespace
       }
 
       const LONG result =
-         RegQueryValueExA(key, infos[id].name, NULL, &type, (BYTE *)&position, &size);
+         RegQueryValueExA(key, infos[id].name, NULL, &type, (BYTE *)data.text, &size);
 
       RegCloseKey(key);
 
-      // Ignore values that this program could not have saved.
-      if
-      (
-         result != ERROR_SUCCESS || type != REG_DWORD   ||
-         position < (DWORD)infos[id].minPosition        ||
-         position > (DWORD)infos[id].maxPosition
-      )
-      {
-         return defaultPosition(id);
-      }
+      if (result != ERROR_SUCCESS) return defaultPosition(id);
 
-      return position;
+      double value;
+
+      if      (type == REG_DWORD) value = data.position * infos[id].oldStep;
+      else if (type == REG_SZ   )
+      {
+         char *end;
+         value = strtod(data.text, &end);
+
+         if (end == data.text || *end != '\0') return defaultPosition(id);
+      }
+      else return defaultPosition(id);
+
+      // Ignore values that this program could not have saved.  (The form of the condition is such
+      // that a value that is not a number is also ignored.)
+      if (!(value >= infos[id].minValue && value <= infos[id].maxValue)) return defaultPosition(id);
+
+      return positionOfValue(id, value);
    }
 
    /*
@@ -235,11 +266,12 @@ namespace
       }
       else
       {
-         const DWORD data = position;
+         char text[32];
+         snprintf(text, sizeof(text), "%.10g", valueOfPosition(id, position));
 
          result = RegSetValueExA
          (
-            key, infos[id].name, 0, REG_DWORD, (const BYTE *)&data, sizeof(data)
+            key, infos[id].name, 0, REG_SZ, (const BYTE *)text, strlen(text) + 1
          );
       }
 
@@ -380,17 +412,19 @@ namespace
 
       if (isMass(id))
       {
-         const int minPosition = getPosition(window, MIN_MASS),
-                   maxPosition = getPosition(window, MAX_MASS);
+         const double minMass = valueOfPosition(MIN_MASS, getPosition(window, MIN_MASS)),
+                      maxMass = valueOfPosition(MAX_MASS, getPosition(window, MAX_MASS));
 
-         if (minPosition == maxPosition) snprintf(text, sizeof(text), "%d kg", minPosition);
-         else snprintf(text, sizeof(text), "%d to %d kg", minPosition, maxPosition);
+         if (minMass == maxMass) snprintf(text, sizeof(text), "%.1f kg", minMass);
+         else snprintf(text, sizeof(text), "%.1f to %.1f kg", minMass, maxMass);
 
          SetWindowTextA(getControl(window, FIRST_VALUE + MIN_MASS), text);
          return;
       }
 
-      snprintf(text, sizeof(text), infos[id].format, getPosition(window, id) * infos[id].unit);
+      const double value = valueOfPosition(id, getPosition(window, id));
+
+      snprintf(text, sizeof(text), infos[id].format, value);
       SetWindowTextA(getControl(window, FIRST_VALUE + id), text);
    }
 
@@ -445,15 +479,14 @@ namespace
             {
                setRangeSliderLimits
                (
-                  getControl(window, FIRST_CONTROL + id),
-                  infos[id].minPosition, infos[id].maxPosition
+                  getControl(window, FIRST_CONTROL + id), minPosition(id), maxPosition(id)
                );
             }
             else if (infos[id].format != NULL && id != MAX_MASS)
             {
                const HWND slider = getControl(window, FIRST_CONTROL + id);
-               SendMessage(slider, TBM_SETRANGEMIN, FALSE, infos[id].minPosition);
-               SendMessage(slider, TBM_SETRANGEMAX, FALSE, infos[id].maxPosition);
+               SendMessage(slider, TBM_SETRANGEMIN, FALSE, minPosition(id));
+               SendMessage(slider, TBM_SETRANGEMAX, FALSE, maxPosition(id));
             }
 
             setPosition(window, id, loadPosition(id));
