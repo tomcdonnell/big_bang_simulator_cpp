@@ -18,6 +18,8 @@
 #include <commctrl.h>
 #include <uxtheme.h>
 
+#include <string>
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -28,8 +30,12 @@ namespace
    using namespace bigBang;
 
    // The names of the tabs, in order.  The page for each is in "settings.rc".
-   const char *const tabNames[] = {"Scenarios", "Particles", "Physics", "Stars", "Display"};
-   const int         nTabs      = sizeof(tabNames) / sizeof(tabNames[0]);
+   const char *const tabNames[] =
+   {
+      "Scenarios", "Particles", "Physics", "Stars", "Galaxy", "Display"
+   };
+
+   const int nTabs = sizeof(tabNames) / sizeof(tabNames[0]);
 
    // The two masses share one slider.
    inline bool isMass(int id) {return id == MIN_MASS || id == MAX_MASS;}
@@ -42,7 +48,7 @@ namespace
    int  getPosition(HWND window, int id);
    void displayValue(HWND window, int id);
    void getPositions(HWND window, int positions[N_SETTINGS]);
-   void showScenarioNames(HWND window);
+   void showExplanations(HWND window);
    void changeScenario(HWND window, int scenario);
    void updateControls(HWND window);
 
@@ -152,6 +158,19 @@ namespace
     */
    void setPosition(HWND window, int id, int position)
    {
+      if (id == SCENARIO)
+      {
+         for (int i = 0; i <= nScenarios(); ++i)
+         {
+            SendMessage
+            (
+               getControl(window, FIRST_SCENARIO + i), BM_SETCHECK,
+               (i == position)? BST_CHECKED: BST_UNCHECKED, 0
+            );
+         }
+         return;
+      }
+
       if (settingInfos[id].format == NULL)
       {
          SendMessage
@@ -180,6 +199,22 @@ namespace
     */
    int getPosition(HWND window, int id)
    {
+      if (id == SCENARIO)
+      {
+         int i = 0;
+
+         while
+         (
+            i < nScenarios() &&
+            SendMessage(getControl(window, FIRST_SCENARIO + i), BM_GETCHECK, 0, 0) != BST_CHECKED
+         )
+         {
+            ++i;
+         }
+
+         return i;
+      }
+
       if (settingInfos[id].format == NULL)
       {
          const HWND checkbox = getControl(window, FIRST_CONTROL + id);
@@ -218,9 +253,7 @@ namespace
          return;
       }
 
-      const double value = valueOfPosition(id, getPosition(window, id));
-
-      snprintf(text, sizeof(text), settingInfos[id].format, value);
+      writeValue(id, getPosition(window, id), text);
       SetWindowTextA(getControl(window, FIRST_VALUE + id), text);
    }
 
@@ -235,11 +268,10 @@ namespace
    /*
     *
     */
-   void showScenarioNames(HWND window)
+   void showExplanations(HWND window)
    {
       for (int i = 0; i <= nScenarios(); ++i)
       {
-         SetWindowTextA(getControl(window, FIRST_SCENARIO + i), scenarioName(i));
          SetWindowTextA
          (
             getControl(window, FIRST_SCENARIO_EXPLANATION + i), scenarioExplanation(i)
@@ -263,8 +295,8 @@ namespace
    }
 
    /*
-    * Select the scenario that matches the settings, and prevent settings from being changed if they
-    * have no effect.
+    * Show which scenario the settings are based on and whether they have been changed since, and
+    * prevent settings from being changed if they have no effect.
     */
    void updateControls(HWND window)
    {
@@ -272,6 +304,8 @@ namespace
       getPositions(window, positions);
 
       const int scenario = findScenario(positions);
+
+      setPosition(window, SCENARIO, scenario);
 
       for (int i = 0; i <= nScenarios(); ++i)
       {
@@ -281,7 +315,14 @@ namespace
          const bool enabled =
             (positions[RANDOMIZE] == 0 && (i < nScenarios() || i == scenario));
 
-         SendMessage(button, BM_SETCHECK, (i == scenario)? BST_CHECKED: BST_UNCHECKED, 0);
+         std::string name = scenarioName(i);
+
+         if (i == scenario && i < nScenarios() && !matchesScenario(i, positions))
+         {
+            name += " (changed)";
+         }
+
+         SetWindowTextA(button, name.c_str());
          EnableWindow(button, enabled);
       }
 
@@ -304,7 +345,7 @@ namespace
       {
        case WM_INITDIALOG:
          createPages(window);
-         showScenarioNames(window);
+         showExplanations(window);
 
          for (int id = 0; id < N_SETTINGS; ++id)
          {

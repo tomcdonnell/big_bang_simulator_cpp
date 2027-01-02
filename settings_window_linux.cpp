@@ -16,6 +16,9 @@
 
 #include <gtk/gtk.h>
 
+#include <string>
+#include <vector>
+
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -27,7 +30,7 @@ namespace
 
    const char *const tabNames[] =
    {
-      "Scenarios", "Particles", "Physics", "Stars", "Display", "Screensaver"
+      "Scenarios", "Particles", "Physics", "Stars", "Galaxy", "Display", "Screensaver"
    };
 
    const int nTabs          = sizeof(tabNames) / sizeof(tabNames[0]),
@@ -122,30 +125,40 @@ namespace
          "never disperses.  At a time scale of 100%, one minute passes every second."
       },
       {
-         3, GALAXY, "Galaxy",
+         4, GALAXY, "Galaxy",
          "Each particle stands for many stars, so particles do not collide.  They begin as a "
-         "rotating disc, in a halo of dark matter, and form spiral arms.  Best with "
-         "1500 or more particles."
+         "rotating disc, held together by dark matter.  Gravity makes spiral arms form, dissolve "
+         "and form again.  Best with 1500 or more particles."
       },
       {
-         4, SPEED_PERCENT, "Time scale",
+         4, GALAXY_TYPE, "Galaxy type",
+         "The types are those of the Hubble sequence:\n"
+         "S0 (lenticular): a large bulge of old stars, and no gas, so no spiral arms form.\n"
+         "Sa: a heavy bulge, and tight spiral arms.\n"
+         "Sb: a lighter bulge, and looser arms.\n"
+         "Sc: no bulge, and the loosest arms."
+      },
+      {
+         5, SPEED_PERCENT, "Time scale",
          "Rate at which simulated time passes.  At 100%, one minute is simulated every second.  "
          "Changes only how quickly events are shown, not the physics."
       },
       {
-         4, REFRESH_PERIOD, "Refresh period",
+         5, REFRESH_PERIOD, "Refresh period",
          "Real time after which a new simulation begins.  It begins sooner if all the particles in "
          "the window form a single clump."
       },
-      {4, SHOW_MASSES, "Show the masses of planets, stars and black holes (kg)", NULL}
+      {5, SHOW_MASSES, "Show the masses of planets, stars and black holes (kg)", NULL}
    };
 
    const int nControls = sizeof(controls) / sizeof(controls[0]);
 
    GtkWidget *settingWidgets[N_SETTINGS], // A slider or checkbox for each, indexed by settingId.
-             *customButton,               // The last radio button (see "scenarios.h").
+                                          //   (NULL for SCENARIO)
              *autostartCheckbox,
              *delaySlider;
+
+   std::vector<GtkWidget *> scenarioButtons; // One for each, and then for 'Custom'.
 
    GtkWidget *createPage(void);
    GtkWidget *createSlider(double min, double max, double step);
@@ -222,7 +235,8 @@ namespace bigBang
       {
          0, RANDOMIZE, "Randomize settings on each restart",
          "Each restart chooses a scenario from the Scenarios tab at random, and varies its "
-         "values.  Only the settings on the Display tab are used."
+         "values.\nYour own settings on the other tabs are kept but not used, except those on "
+         "the Display tab, which always apply."
       };
       GtkWidget *const bottom = createPage();
       addSetting(bottom, randomize);
@@ -242,6 +256,7 @@ namespace bigBang
          if (response == GTK_RESPONSE_APPLY)
          {
             for (int id = 0; id < N_SETTINGS; ++id) setPosition(id, defaultPosition(id));
+            updateControls();
             continue;
          }
 
@@ -384,8 +399,9 @@ namespace
    {
       GtkWidget *const introduction = createExplanation
       (
-         "Selecting a scenario sets values in the other tabs.  They can then be changed.  The "
-         "settings on the Display tab are not affected.", 0
+         "Selecting a scenario sets values in the other tabs, which can then be changed.  "
+         "Selecting it again undoes the changes.  The settings on the Display tab are not "
+         "affected.", 0
       );
       gtk_grid_attach_next_to(GTK_GRID(page), introduction, NULL, GTK_POS_BOTTOM, 2, 1);
 
@@ -399,10 +415,11 @@ namespace
          );
 
          addCheckbox(page, button, scenarioExplanation(i));
-         g_signal_connect(button, "toggled", G_CALLBACK(scenarioChanged), GINT_TO_POINTER(i));
-      }
+         scenarioButtons.push_back(button);
 
-      customButton = button;
+         // (The signal "toggled" would not be sent if the button were already selected.)
+         g_signal_connect(button, "clicked", G_CALLBACK(scenarioChanged), GINT_TO_POINTER(i));
+      }
    }
 
    /*
@@ -443,6 +460,16 @@ namespace
     */
    void setPosition(int id, int position)
    {
+      if (id == SCENARIO)
+      {
+         const bool wasUpdating = isUpdating;
+
+         isUpdating = true; // Otherwise this would be treated as a click.
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(scenarioButtons[position]), TRUE);
+         isUpdating = wasUpdating;
+         return;
+      }
+
       GtkWidget *const widget = settingWidgets[id];
 
       if (isCheckbox(id)) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(widget), position == 1);
@@ -454,6 +481,15 @@ namespace
     */
    int getPosition(int id)
    {
+      if (id == SCENARIO)
+      {
+         int i = 0;
+
+         while (!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(scenarioButtons[i]))) ++i;
+
+         return i;
+      }
+
       GtkWidget *const widget = settingWidgets[id];
 
       return
@@ -473,8 +509,8 @@ namespace
    }
 
    /*
-    * Select the scenario that matches the settings, and prevent settings from being changed if they
-    * have no effect.
+    * Show which scenario the settings are based on and whether they have been changed since, and
+    * prevent settings from being changed if they have no effect.
     */
    void updateControls(void)
    {
@@ -482,21 +518,24 @@ namespace
       getPositions(positions);
 
       const int scenario = findScenario(positions);
-      int       i        = nScenarios();
 
-      isUpdating = true;
+      setPosition(SCENARIO, scenario);
 
-      // GTK lists the radio buttons from last to first.
-      GSList *button = gtk_radio_button_get_group(GTK_RADIO_BUTTON(customButton));
-
-      for (; button != NULL; button = button->next, --i)
+      for (int i = 0; i <= nScenarios(); ++i)
       {
-         if (i == scenario) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button->data), TRUE);
+         std::string name = scenarioName(i);
+
+         if (i == scenario && i < nScenarios() && !matchesScenario(i, positions))
+         {
+            name += " (changed)";
+         }
+
+         gtk_button_set_label(GTK_BUTTON(scenarioButtons[i]), name.c_str());
 
          // 'Custom' cannot be selected by the user, since it has no values of its own.
          gtk_widget_set_sensitive
          (
-            GTK_WIDGET(button->data),
+            scenarioButtons[i],
             positions[RANDOMIZE] == 0 && (i < nScenarios() || i == scenario)
          );
       }
@@ -505,6 +544,8 @@ namespace
 
       for (int id = 0; id < N_SETTINGS; ++id)
       {
+         if (settingWidgets[id] == NULL) continue;
+
          gtk_widget_set_sensitive(settingWidgets[id], settingHasEffect(id, positions));
       }
 
@@ -540,11 +581,15 @@ namespace
     */
    gchar *formatValue(GtkScale *, gdouble value, gpointer data)
    {
-      const int id = GPOINTER_TO_INT(data);
+      const int id       = GPOINTER_TO_INT(data),
+                position = (int)(value + 0.5);
 
-      const char *const format = (id == MIN_MASS)? "%.1f kg": settingInfos[id].format;
+      if (id == MIN_MASS) return g_strdup_printf("%.1f kg", valueOfPosition(id, position));
 
-      return g_strdup_printf(format, valueOfPosition(id, (int)(value + 0.5)));
+      char text[32];
+      writeValue(id, position, text);
+
+      return g_strdup(text);
    }
 
    /*
@@ -581,7 +626,7 @@ namespace
    }
 
    /*
-    * Called when a radio button is selected, and also when it ceases to be.
+    * Called when a radio button is clicked, and also when it ceases to be selected.
     */
    void scenarioChanged(GtkWidget *button, gpointer data)
    {

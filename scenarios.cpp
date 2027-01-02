@@ -47,8 +47,9 @@ namespace
              gravity    ,
              reboundCoeff;
       bool   accretion,
-             wrapEdges, // If true, gravity also acts from all periodic images.
-             galaxy;    // If true, only nParticles and gravity have an effect.
+             wrapEdges,  // If true, gravity also acts from all periodic images.
+             galaxy;     // If true, only nParticles, gravity and galaxyType have an effect.
+      range  galaxyType; // Omitted if galaxy is false.  Rounded down.
    };
 
    const scenario scenarios[] =
@@ -125,11 +126,12 @@ namespace
          true,               // Periodic boundaries   : yes, so that there is no centre or edge.
          false               // Galaxy                : no.
       },
-      // Spiral galaxy: arms form in a rotating disc of stars.
+      // Spiral galaxy: arms form in a rotating disc of stars (except in the lenticular type).
       {
          "Spiral galaxy",
          "Each particle stands for many stars.  They begin as a smooth rotating disc, in a halo of "
-         "dark matter.  Gravity makes spiral arms form, dissolve and form again.",
+         "dark matter.  Gravity makes spiral arms form, dissolve and form again.  See the Galaxy "
+         "tab for other types.",
          {1500, 2500, 2000}, // Number of particles   : many, as arms are hard to see with few.
          {1, 1, 1},          // Max particle mass (kg): not used, as all are the same.
          {0, 0, 0},          // Max initial velocity  : not used.
@@ -141,10 +143,12 @@ namespace
          {0, 0, 0},          // Restitution           : not used, as stars do not collide.
          false,              // Accretion             : not used, as for the above.
          false,              // Periodic boundaries   : not used.
-         true                // Galaxy                : yes.
+         true,               // Galaxy                : yes.
+         {0, 3.999, 3}       // Galaxy type           : any of S0, Sa, Sb and Sc.
       }
    };
 
+   // If this changes, so must the limit for SCENARIO in "settings.cpp".
    const int numberOfScenarios = sizeof(scenarios) / sizeof(scenarios[0]);
 
    // Fraction of universes, of every type except galaxies, that have stellar evolution.
@@ -219,29 +223,42 @@ namespace bigBang
       {
          if (isSetBy(id, typical)) positions[id] = typical[id];
       }
+
+      positions[SCENARIO] = scenario;
    }
 
    /*
-    * Return the scenario for which selectScenario() would not change any of the positions.
+    * Return the scenario that the settings are based on.  This is the one last selected, even if
+    * the settings have since been changed.  If none has been, it is one that matches the settings.
     */
    int findScenario(const int positions[N_SETTINGS])
    {
-      for (int i = 0; i < numberOfScenarios; ++i)
+      int scenario = positions[SCENARIO];
+
+      if (scenario == numberOfScenarios)
       {
-         int typical[N_SETTINGS];
-         findTypicalPositions(i, typical);
+         scenario = 0;
 
-         bool matches = true;
-
-         for (int id = 0; id < N_SETTINGS; ++id)
-         {
-            if (isSetBy(id, typical) && positions[id] != typical[id]) matches = false;
-         }
-
-         if (matches) return i;
+         while (scenario < numberOfScenarios && !matchesScenario(scenario, positions)) ++scenario;
       }
 
-      return numberOfScenarios;
+      return scenario;
+   }
+
+   /*
+    * Return true if selectScenario() would not change the values of any settings.
+    */
+   bool matchesScenario(int scenario, const int positions[N_SETTINGS])
+   {
+      int typical[N_SETTINGS];
+      findTypicalPositions(scenario, typical);
+
+      for (int id = 0; id < N_SETTINGS; ++id)
+      {
+         if (isSetBy(id, typical) && positions[id] != typical[id]) return false;
+      }
+
+      return true;
    }
 }
 
@@ -287,6 +304,7 @@ namespace
       settings[WRAP_EDGES       ] = (s.wrapEdges)? 1.0: 0.0;
       settings[WRAP_GRAVITY     ] = (s.wrapEdges)? 1.0: 0.0;
       settings[GALAXY           ] = (s.galaxy)? 1.0: 0.0;
+      settings[GALAXY_TYPE      ] = (int)valueInRange(s.galaxyType);
    }
 
    /*
@@ -313,7 +331,8 @@ namespace
        case SPEED_PERCENT :
        case REFRESH_PERIOD:
        case SHOW_MASSES   :
-       case RANDOMIZE     : return false;
+       case RANDOMIZE     :
+       case SCENARIO      : return false;
        default            : return settingHasEffect(id, scenarioPositions);
       }
    }
